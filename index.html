@@ -323,7 +323,7 @@ table.res td, table.res th { border-bottom: 1px solid var(--grid); padding: 2px 
   "id": "math-04",
   "title": "level.math04.title",
   "ink": {
-    "lines": 1,
+    "lines": 2,
     "maxLen": 6,
     "pens": [
       "pen"
@@ -359,12 +359,7 @@ table.res td, table.res th { border-bottom: 1px solid var(--grid); padding: 2px 
     {
       "id": "eraseLine",
       "when": {
-        "enter": [
-          10,
-          8,
-          1,
-          3
-        ]
+        "flag": "lineDrawn"
       },
       "do": [
         {
@@ -382,7 +377,7 @@ table.res td, table.res th { border-bottom: 1px solid var(--grid); padding: 2px 
     }
   ],
   "tests": {
-    "solution": "+R W1.15 -R W0.45 D(12,11,18,11) +R W3.20",
+    "solution": "D(12,11,18,11) W0.80 D(12,11,18,11) +R W4.00",
     "naive": "D(12,11,18,11) +R W5.00",
     "naiveDiesBy": "eraseLine"
   }
@@ -498,6 +493,14 @@ table.res td, table.res th { border-bottom: 1px solid var(--grid); padding: 2px 
         3,
         2
       ]
+    },
+    {
+      "text": "hint.whiteout",
+      "at": [
+        3,
+        7.5
+      ],
+      "hint": true
     }
   ],
   "traps": [
@@ -1157,7 +1160,8 @@ const STR = {
   'note.whatIf': 'hmm… what if this floor vanished?', 'note.nope': 'nope.', 'note.yourTurn': 'your turn. draw something.',
   'note.mine': 'mine.', 'note.cantSee': 'now you see it…',
   'hint.run': 'run, jump, touch the folded corner', 'hint.red': 'red means trouble',
-  'hint.draw': 'hold the pen and drag across the gap'
+  'hint.draw': 'hold the pen and drag across the gap',
+  'hint.whiteout': 'white-out hides things. it does not erase them.'
 };
 const tr = k => STR[k] || k;
 
@@ -1427,11 +1431,7 @@ function drawDecor() {
 function drawObject(o, sim, now) {
   const x = ux(o.x), y = uy(o.y), w = o.w * TS / TILE, h = o.h * TS / TILE, seed = seedOf(o.id);
   if (o.look === 'none') return;
-  if (o.ghost) { // whiteout: invisible but solid; only a faint raised trace
-    ctx.save(); ctx.globalAlpha = 0.9; ctx.strokeStyle = C.emboss; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
-    wobRect(x + 2, y + 2, w - 4, h - 4, seed, 0.8); ctx.stroke(); ctx.restore();
-    return;
-  }
+  if (o.ghost) { drawWhiteout(x, y, w, h, seed); return; }
   if (!o.visible) return;
   if (o.role === 'goal') { drawCorner(x, y, w, h); return; }
   if (o.role === 'line') { drawLine(o, x, y, w, h, sim); return; }
@@ -1475,6 +1475,38 @@ function exposedEdges(o, sim) {
   for (const [s, e] of cut(Y, B, others.filter(s => s.x + s.w === X).map(s => [s.y, s.y + s.h]))) out.push([X, s, X, e]);
   for (const [s, e] of cut(Y, B, others.filter(s => s.x === R).map(s => [s.y, s.y + s.h]))) out.push([R, s, R, e]);
   return out;
+}
+/**
+ * White-out: the thing is painted over, not erased. A matte white blob a little larger than the object hides
+ * the paper grid; its raised edge throws a soft grey shadow, so a careful eye can still find it.
+ */
+function drawWhiteout(x, y, w, h, seed) {
+  const pad = 7;
+  const blob = (dx, dy) => {
+    ctx.beginPath();
+    const pts = [], n = Math.max(8, Math.round((w + h) / 22));
+    for (let i = 0; i < n; i++) { // a slightly lumpy outline, fixed per object (it is dry paint, it does not boil)
+      const t = i / n, a = t * Math.PI * 2;
+      const bump = ((h32(seed * 31 + i) % 1000) / 1000 - 0.5) * 6;
+      const ex = Math.cos(a), ey = Math.sin(a);
+      // rounded-rectangle radius in this direction
+      const rx = (w / 2 + pad) + bump, ry = (h / 2 + pad) + bump;
+      const k = Math.pow(Math.pow(Math.abs(ex), 6) + Math.pow(Math.abs(ey), 6), -1 / 6);
+      pts.push([x + w / 2 + dx + ex * rx * k, y + h / 2 + dy + ey * ry * k]);
+    }
+    ctx.moveTo((pts[n - 1][0] + pts[0][0]) / 2, (pts[n - 1][1] + pts[0][1]) / 2);
+    for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; ctx.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,26,68,.10)'; blob(3, 4); ctx.fill();                  // the raised edge's shadow
+  ctx.fillStyle = '#FFFFFF'; blob(0, 0); ctx.fill();                              // the paint
+  ctx.strokeStyle = 'rgba(14,26,68,.12)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(14,26,68,.07)'; ctx.lineWidth = 2;                      // brush ridges
+  ctx.beginPath();
+  for (let i = 1; i < 3; i++) { const yy = y + h * i / 3; ctx.moveTo(x + 6, yy + ((seed >> i) & 3)); ctx.quadraticCurveTo(x + w / 2, yy - 4, x + w - 6, yy + 2); }
+  ctx.stroke();
+  ctx.restore();
 }
 function drawLine(o, x, y, w, h, sim) {
   const seed = seedOf(o.id);
