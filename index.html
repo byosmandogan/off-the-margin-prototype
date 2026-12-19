@@ -1,0 +1,1858 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBFAF5">
+<title>Off the Margin · prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap">
+<style>
+@font-face { font-family: "Patrick Hand Local"; src: url("fonts/PatrickHand-Regular.ttf") format("truetype"), url("../art/fonts/PatrickHand-Regular.ttf") format("truetype"); }
+:root {
+  --paper:#FBFAF5; --grid:#DCE6F3; --margin:#E7A0A0; --ink:#1F3C9E; --dark:#0E1A44; --red:#B83232;
+  --hi:#FFE45C; --pencil:#4A4A55; --pencil2:#6C6C78; --desk:#E9E6E1;
+  --font:"Patrick Hand","Patrick Hand Local","Comic Sans MS",cursive;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--desk); overflow: hidden; overscroll-behavior: none; }
+body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#stage { position: relative; width: 100%; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#menu { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; overflow-y: auto;
+  background: rgba(14,26,68,.35); padding: 16px 10px 40px; }
+#menu[hidden] { display: none; }
+.sheet { width: min(560px, 100%); background: var(--paper); border: 2.5px solid var(--ink); border-radius: 22px 10px 20px 12px / 12px 20px 10px 22px;
+  padding: 14px 18px 18px; font-size: 20px; box-shadow: 0 6px 0 rgba(14,26,68,.18);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 27px, var(--grid) 27px 28px); }
+.sheet h1 { font-size: 30px; margin: 0 0 4px; font-weight: normal; }
+.sheet h2 { font-size: 24px; margin: 16px 0 6px; font-weight: normal; border-bottom: 2px solid var(--margin); }
+.sheet p { margin: 4px 0; color: var(--pencil); font-size: 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button.b { font: inherit; font-size: 20px; color: var(--ink); background: var(--paper); border: 2.5px solid var(--ink); padding: 4px 14px; cursor: pointer;
+  border-radius: 16px 8px 14px 9px / 9px 14px 8px 16px; }
+button.b.main { background: var(--hi); }
+button.b.on { background: var(--ink); color: var(--paper); }
+.levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.levels button { text-align: left; }
+.levels .done::after { content: " ✓"; }
+.tune { display: grid; grid-template-columns: 1fr 130px 64px; gap: 2px 8px; align-items: center; font-size: 17px; }
+.tune input { width: 100%; accent-color: #1F3C9E; }
+.tune output { text-align: right; font-variant-numeric: tabular-nums; }
+table.res { border-collapse: collapse; width: 100%; font-size: 16px; }
+table.res td, table.res th { border-bottom: 1px solid var(--grid); padding: 2px 4px; text-align: left; vertical-align: top; }
+.ok { color: var(--ink); } .bad { color: var(--red); }
+.small { font-size: 15px; color: var(--pencil2); }
+#card { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) rotate(-2deg); text-align: center; pointer-events: auto; }
+#card[hidden] { display: none; }
+#card .sheet { width: min(360px, 86vw); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="card" hidden><div class="sheet"><h1 id="cardTitle">page turned!</h1><p id="cardText"></p>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="b" id="cardAgain">again</button><button class="b main" id="cardNext">next page</button></div></div></div>
+  <div id="menu" hidden><div class="sheet">
+    <div class="row" style="justify-content:space-between"><h1>Off the Margin</h1><button class="b main" id="close">play</button></div>
+    <p>Prototype (M1). Keys: A/D or ←/→ run, Space/W jump, hold E and drag the mouse to draw, R restart, Esc menu. On a phone: hold the pen button with one finger and drag on the page with another, or tap the pen once to arm it.</p>
+    <h2>Pages</h2><div class="levels" id="levels"></div>
+    <div class="row" style="margin-top:8px"><button class="b" id="restart">restart page</button></div>
+    <h2>Bot tests</h2>
+    <p>Runs every page's solution and naive scripts with the current tuning: schema, solution reaches the corner (tries 1 and 2), naive dies by the expected trap, same result twice.</p>
+    <div class="row"><button class="b main" id="runTests">run tests</button><span id="testSummary" class="small"></span></div>
+    <div id="testResults"></div>
+    <h2>Page report</h2>
+    <p>How hard each page is with the current tuning. "Window" is the tightest moment of the solution: how many 1/60 s steps a press may be early or late and still work. Smaller is harder; it should shrink slowly from page to page.</p>
+    <div class="row"><button class="b" id="runReport">make report</button><button class="b" id="copyReport">copy as markdown</button><span id="reportMsg" class="small"></span></div>
+    <div id="reportResults"></div>
+    <h2>Tuning</h2>
+    <p>Changes apply at once and are saved on this device. Bot tests use these values.</p>
+    <p id="jumpInfo" class="small"></p>
+    <div class="tune" id="tune"></div>
+    <div class="row" style="margin-top:8px"><button class="b" id="tuneReset">reset</button><button class="b" id="tuneCopy">copy values</button><span id="tuneMsg" class="small"></span></div>
+  </div></div>
+</div>
+
+<!-- Levels: the same JSON format as Assets/OffTheMargin/Levels/<world>/<world>-<nn>.level.json (docs/ortak/PLATFORM-CEKIRDEGI.md, docs/GDD.md). -->
+<script type="application/json" id="levelData">
+[
+{
+  "id": "math-01",
+  "title": "level.math01.title",
+  "ink": {
+    "lines": 0,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.S........................G.#",
+    "#############aa###############",
+    "#############aa###############",
+    "#############aa###############"
+  ],
+  "objects": {
+    "a": {
+      "id": "floorBit",
+      "role": "solid",
+      "look": "floor"
+    }
+  },
+  "decor": [
+    {
+      "text": "2x + 3 = 11",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "text": "x = 4",
+      "at": [
+        4,
+        3.2
+      ]
+    },
+    {
+      "text": "hint.run",
+      "at": [
+        3,
+        7.5
+      ],
+      "hint": true
+    }
+  ],
+  "traps": [
+    {
+      "id": "eraseFloor",
+      "when": {
+        "enter": [
+          10,
+          8,
+          2,
+          3
+        ]
+      },
+      "do": [
+        {
+          "erase": "floorBit"
+        },
+        {
+          "say": "note.whatIf",
+          "at": [
+            11,
+            5
+          ],
+          "delay": 0.4
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "+R W1.30 +J W0.35 -J W3.00",
+    "naive": "+R W5.00",
+    "naiveDiesBy": "eraseFloor"
+  }
+},
+{
+  "id": "math-02",
+  "title": "level.math02.title",
+  "ink": {
+    "lines": 0,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.S........................G.#",
+    "##############################",
+    "##############################",
+    "##############################"
+  ],
+  "objects": {},
+  "decor": [
+    {
+      "text": "7 × 8 = 54",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "text": "hint.red",
+      "at": [
+        3,
+        7.5
+      ],
+      "hint": true
+    }
+  ],
+  "traps": [
+    {
+      "id": "spikes",
+      "when": {
+        "enter": [
+          10,
+          8,
+          1,
+          3
+        ]
+      },
+      "do": [
+        {
+          "scribble": {
+            "kind": "spikes",
+            "rect": [
+              13,
+              10,
+              2,
+              1
+            ]
+          }
+        },
+        {
+          "say": "note.nope",
+          "at": [
+            13,
+            7.5
+          ],
+          "delay": 0.3
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "+R W1.35 -R W0.30 +R +J W0.35 -J W2.60",
+    "naive": "+R W5.00",
+    "naiveDiesBy": "spikes"
+  }
+},
+{
+  "id": "math-03",
+  "title": "level.math03.title",
+  "ink": {
+    "lines": 1,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.S........................G.#",
+    "############......############",
+    "############......############",
+    "############......############"
+  ],
+  "objects": {},
+  "decor": [
+    {
+      "text": "12 / 0 = ?",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "text": "hint.draw",
+      "at": [
+        3,
+        7.5
+      ],
+      "hint": true
+    }
+  ],
+  "traps": [
+    {
+      "id": "yourTurn",
+      "when": {
+        "time": 0.5
+      },
+      "do": [
+        {
+          "say": "note.yourTurn",
+          "at": [
+            11,
+            5
+          ]
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "D(12,11,18,11) +R W4.40",
+    "naive": "+R W5.00",
+    "naiveDiesBy": "fellOffPage"
+  }
+},
+{
+  "id": "math-04",
+  "title": "level.math04.title",
+  "ink": {
+    "lines": 1,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.S........................G.#",
+    "############......############",
+    "############......############",
+    "############......############"
+  ],
+  "objects": {},
+  "decor": [
+    {
+      "text": "y = 2x + 1",
+      "at": [
+        3,
+        2
+      ]
+    }
+  ],
+  "traps": [
+    {
+      "id": "eraseLine",
+      "when": {
+        "enter": [
+          10,
+          8,
+          1,
+          3
+        ]
+      },
+      "do": [
+        {
+          "erase": "playerLine"
+        },
+        {
+          "say": "note.mine",
+          "at": [
+            13,
+            7.5
+          ],
+          "delay": 0.5
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "+R W1.15 -R W0.45 D(12,11,18,11) +R W3.20",
+    "naive": "D(12,11,18,11) +R W5.00",
+    "naiveDiesBy": "eraseLine"
+  }
+},
+{
+  "id": "math-05",
+  "title": "level.math05.title",
+  "ink": {
+    "lines": 1,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............rrrrrr..........#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#.S........................G.#",
+    "##############################",
+    "##############################",
+    "##############################"
+  ],
+  "objects": {
+    "r": {
+      "id": "ruler",
+      "role": "solid",
+      "look": "ruler"
+    }
+  },
+  "decor": [
+    {
+      "text": "180 - 90 = 90",
+      "at": [
+        3,
+        2
+      ]
+    }
+  ],
+  "traps": [
+    {
+      "id": "ruler",
+      "when": {
+        "enter": [
+          12,
+          6,
+          1,
+          5
+        ]
+      },
+      "do": [
+        {
+          "rulerDrop": "ruler"
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "+R W1.40 -R +L W0.30 -L W0.40 +R W0.10 +J W0.35 -J W3.00",
+    "naive": "+R W5.00",
+    "naiveDiesBy": "ruler"
+  }
+},
+{
+  "id": "math-06",
+  "title": "level.math06.title",
+  "ink": {
+    "lines": 1,
+    "maxLen": 6,
+    "pens": [
+      "pen"
+    ]
+  },
+  "map": [
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............................#",
+    "#............aa..bb..........#",
+    "#.S........................G.#",
+    "############.........#########",
+    "############.........#########",
+    "############^^^^^^^^^#########"
+  ],
+  "objects": {
+    "a": {
+      "id": "stoneA",
+      "role": "solid",
+      "look": "ledge"
+    },
+    "b": {
+      "id": "stoneB",
+      "role": "solid",
+      "look": "ledge"
+    }
+  },
+  "decor": [
+    {
+      "text": "49 / 7 = 7",
+      "at": [
+        3,
+        2
+      ]
+    }
+  ],
+  "traps": [
+    {
+      "id": "whiteout",
+      "when": {
+        "time": 0.6
+      },
+      "do": [
+        {
+          "whiteout": "stoneA"
+        },
+        {
+          "whiteout": "stoneB",
+          "delay": 0.15
+        },
+        {
+          "say": "note.cantSee",
+          "at": [
+            12,
+            5
+          ],
+          "delay": 0.5
+        }
+      ]
+    }
+  ],
+  "tests": {
+    "solution": "+R W1.10 +J W0.35 -J W0.30 +J W0.35 -J W0.40 +J W0.35 -J W2.00",
+    "naive": "+R W5.00",
+    "naiveDiesBy": "whiteout"
+  }
+}
+]
+</script>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================================================
+   CORE: the simulation. No DOM, no floats in the state, no randomness: the same input always gives the
+   same result. This is what OffTheMargin.Core becomes in M2 (one tile = 1000 units, fixed 60 Hz steps).
+   ===================================================================================================== */
+
+const TILE = 1000, HZ = 60, COLS = 30, ROWS = 14;
+const FIELD_W = COLS * TILE, FIELD_H = ROWS * TILE;
+const BLOT_W = 700, BLOT_H = 900;
+
+// Values in the units the documents use (tiles, seconds). compileTuning turns them into integers per step.
+const DEFAULT_TUNING = {
+  runSpeed: 7, accelTime: 0.08, stopTime: 0.05, jumpSpeed: 15, gravityUp: 45, gravityDown: 80, maxFall: 20,
+  jumpCut: 0.5, coyoteSteps: 6, bufferSteps: 6,
+  drawSlow: 0.2, lineThick: 0.25, hiBounce: 1.8, pencilLife: 3,
+  scribbleTime: 0.3, eraserTime: 0.3, eraserLineTime: 0.4, rulerShadow: 0.2, whiteoutTime: 0.3
+};
+const TUNING_INFO = [
+  ['runSpeed', 'run speed', 3, 12, 0.25, 'tile/s'],
+  ['accelTime', 'time to full speed', 0.0, 0.3, 0.01, 's'],
+  ['stopTime', 'time to stop', 0.0, 0.3, 0.01, 's'],
+  ['jumpSpeed', 'jump speed', 8, 25, 0.25, 'tile/s'],
+  ['gravityUp', 'gravity rising', 15, 120, 1, 'tile/s²'],
+  ['gravityDown', 'gravity falling', 15, 160, 1, 'tile/s²'],
+  ['maxFall', 'max fall speed', 8, 40, 0.5, 'tile/s'],
+  ['jumpCut', 'early release keeps', 0.1, 1, 0.05, '× speed'],
+  ['coyoteSteps', 'coyote time', 0, 15, 1, 'steps'],
+  ['bufferSteps', 'jump buffer', 0, 15, 1, 'steps'],
+  ['drawSlow', 'time while drawing', 0.05, 1, 0.05, '× speed'],
+  ['lineThick', 'line thickness', 0.25, 1, 0.25, 'tile'],
+  ['hiBounce', 'highlighter bounce', 1, 3, 0.1, '× height'],
+  ['pencilLife', 'pencil line life', 1, 6, 0.25, 's'],
+  ['scribbleTime', 'red scribble draws for', 0.1, 1, 0.05, 's'],
+  ['eraserTime', 'eraser arrives in', 0.1, 1, 0.05, 's'],
+  ['eraserLineTime', 'eraser (your line) in', 0.1, 1, 0.05, 's'],
+  ['rulerShadow', 'ruler shadow warning', 0.05, 1, 0.05, 's'],
+  ['whiteoutTime', 'whiteout brush', 0.1, 1, 0.05, 's']
+];
+
+function compileTuning(t) {
+  const steps = s => Math.max(1, Math.round(s * HZ));
+  const perStep = v => Math.round(v * TILE / HZ);
+  const perStep2 = v => Math.max(1, Math.round(v * TILE / (HZ * HZ)));
+  const run = perStep(t.runSpeed), jump = perStep(t.jumpSpeed);
+  return {
+    run,
+    accel: Math.max(1, Math.round(run / Math.max(1, t.accelTime * HZ))),
+    decel: Math.max(1, Math.round(run / Math.max(1, t.stopTime * HZ))),
+    jump,
+    gUp: perStep2(t.gravityUp), gDown: perStep2(t.gravityDown), maxFall: perStep(t.maxFall),
+    jumpCutPm: Math.round(t.jumpCut * 1000),
+    coyote: Math.round(t.coyoteSteps), buffer: Math.round(t.bufferSteps),
+    thick: Math.max(125, Math.round(t.lineThick * TILE)),
+    hiJump: Math.round(jump * Math.sqrt(t.hiBounce)),        // height grows with speed squared
+    pencilLife: steps(t.pencilLife), scribble: steps(t.scribbleTime), eraser: steps(t.eraserTime),
+    eraserLine: steps(t.eraserLineTime), ruler: steps(t.rulerShadow), whiteout: steps(t.whiteoutTime)
+  };
+}
+
+const VERBS = ['hide', 'show', 'move', 'fall', 'spawn', 'solid', 'swapControls', 'gravity', 'jumpScale', 'moveGoal',
+  'moveCorner', 'say', 'shake', 'sfx', 'erase', 'scribble', 'rulerDrop', 'whiteout'];
+const TRIGGERS = ['enter', 'near', 'land', 'leave', 'jump', 'time', 'after', 'input', 'flag'];
+const ROLES = ['solid', 'hazard', 'platform', 'goal', 'decor', 'actor'];
+
+const tileRect = a => ({ x: Math.round(a[0] * TILE), y: Math.round(a[1] * TILE), w: Math.round(a[2] * TILE), h: Math.round(a[3] * TILE) });
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const sign = v => (v > 0) - (v < 0);
+const approach = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
+const idiv = (a, b) => Math.trunc(a / b);
+
+/** Turns a level file into rectangles, with readable errors. */
+function parseLevel(def) {
+  const errors = [];
+  const lvl = {
+    id: def.id || '?', title: def.title || '', decor: def.decor || [], tests: def.tests || null,
+    ink: Object.assign({ lines: 0, maxLen: 6, pens: ['pen'] }, def.ink || {}),
+    margin: def.margin === undefined ? 1 : def.margin,
+    traps: def.traps || [], objects: [], start: null, errors
+  };
+  const map = def.map;
+  if (!Array.isArray(map) || map.length !== ROWS) { errors.push(`map must have ${ROWS} rows`); return lvl; }
+  map.forEach((row, y) => { if (typeof row !== 'string' || row.length !== COLS) errors.push(`map row ${y} must be ${COLS} characters`); });
+  if (errors.length) return lvl;
+
+  const solidRuns = [], letters = {};
+  let goals = 0;
+  const add = o => lvl.objects.push(Object.assign({ visible: true, harmful: true, ghost: false, trap: null }, o));
+  for (let y = 0; y < ROWS; y++) {
+    let x = 0;
+    while (x < COLS) {
+      const c = map[y][x];
+      if (c === '#' || c === '^' || c === '=') {
+        let e = x; while (e < COLS && map[y][e] === c) e++;
+        if (c === '#') {
+          const prev = solidRuns.find(r => r.x === x && r.w === e - x && r.y + r.h === y);
+          if (prev) prev.h++; else solidRuns.push({ x, y, w: e - x, h: 1 });
+        } else if (c === '^') {
+          add({ id: `spikes@${x},${y}`, role: 'hazard', look: 'spikes', cause: 'spikes', x: x * TILE, y: y * TILE, w: (e - x) * TILE, h: TILE });
+        } else {
+          add({ id: `plat@${x},${y}`, role: 'platform', look: 'platform', x: x * TILE, y: y * TILE, w: (e - x) * TILE, h: 250 });
+        }
+        x = e; continue;
+      }
+      if (c === 'S') { if (lvl.start) errors.push('more than one S'); lvl.start = { x: x * TILE + 500, y: (y + 1) * TILE }; }
+      else if (c === 'G') { goals++; add({ id: 'goal', role: 'goal', look: 'corner', x: x * TILE, y: y * TILE, w: TILE, h: TILE }); }
+      else if (c >= 'a' && c <= 'z') {
+        const b = letters[c] || (letters[c] = { x0: x, y0: y, x1: x, y1: y });
+        b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y); b.x1 = Math.max(b.x1, x); b.y1 = Math.max(b.y1, y);
+      }
+      else if (c !== '.') errors.push(`unknown map character '${c}' at ${x},${y}`);
+      x++;
+    }
+  }
+  solidRuns.forEach((r, i) => add({ id: `wall${i}`, role: 'solid', look: 'wall', x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE }));
+  const defs = def.objects || {};
+  for (const c of Object.keys(letters)) {
+    const d = defs[c], b = letters[c];
+    if (!d) { errors.push(`map letter '${c}' has no entry in objects`); continue; }
+    if (!ROLES.includes(d.role)) errors.push(`object ${d.id}: unknown role '${d.role}'`);
+    add({ id: d.id, role: d.role, look: d.look || d.role, cause: d.cause, x: b.x0 * TILE, y: b.y0 * TILE, w: (b.x1 - b.x0 + 1) * TILE, h: (b.y1 - b.y0 + 1) * TILE });
+  }
+  for (const c of Object.keys(defs)) if (!letters[c]) errors.push(`object '${c}' (${defs[c].id}) is not on the map`);
+  // the page edges are walls even where the map is open
+  add({ id: '#edgeL', role: 'solid', look: 'none', x: -TILE, y: -20 * TILE, w: TILE, h: FIELD_H + 40 * TILE, visible: false });
+  add({ id: '#edgeR', role: 'solid', look: 'none', x: FIELD_W, y: -20 * TILE, w: TILE, h: FIELD_H + 40 * TILE, visible: false });
+
+  if (!lvl.start) errors.push('no start (S) on the map');
+  if (goals > 1) errors.push('more than one G');
+  const ids = new Set(lvl.objects.map(o => o.id));
+  const trapIds = new Set();
+  lvl.traps.forEach((t, i) => {
+    const where = `trap ${t.id || i}`;
+    if (!t.id) errors.push(`trap ${i} has no id`); else if (trapIds.has(t.id)) errors.push(`${where}: duplicate id`); else trapIds.add(t.id);
+    const keys = Object.keys(t.when || {});
+    if (keys.length !== 1 || !TRIGGERS.includes(keys[0])) errors.push(`${where}: 'when' needs exactly one of ${TRIGGERS.join(', ')}`);
+    const w = t.when || {};
+    if (w.land && !ids.has(w.land)) errors.push(`${where}: land on unknown object '${w.land}'`);
+    if (w.leave && !ids.has(w.leave)) errors.push(`${where}: leave unknown object '${w.leave}'`);
+    if (w.near && !ids.has(w.near[0])) errors.push(`${where}: near unknown object '${w.near[0]}'`);
+    if (w.enter && (!Array.isArray(w.enter) || w.enter.length !== 4)) errors.push(`${where}: enter needs [x, y, w, h]`);
+    if (!Array.isArray(t.do) || !t.do.length) errors.push(`${where}: 'do' needs at least one action`);
+    (t.do || []).forEach(a => {
+      const verb = VERBS.find(v => v in a);
+      if (!verb) { errors.push(`${where}: unknown action ${JSON.stringify(a)}`); return; }
+      const target = a[verb];
+      const needsId = ['hide', 'show', 'move', 'fall', 'solid', 'rulerDrop', 'whiteout'];
+      if (needsId.includes(verb) && !ids.has(target)) errors.push(`${where}: ${verb} unknown object '${target}'`);
+      if (verb === 'erase' && target !== 'playerLine' && !ids.has(target)) errors.push(`${where}: erase unknown object '${target}'`);
+    });
+  });
+  lvl.traps.forEach(t => { if (t.when && t.when.after && !trapIds.has(t.when.after[0])) errors.push(`trap ${t.id}: after unknown trap '${t.when.after[0]}'`); });
+  if (!lvl.tests || !lvl.tests.solution || !lvl.tests.naive || !lvl.tests.naiveDiesBy) errors.push('tests need solution, naive and naiveDiesBy');
+  return lvl;
+}
+
+function hashStr(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
+
+class Sim {
+  constructor(level, tuning, attempt = 1) {
+    this.L = level; this.k = tuning; this.attempt = attempt; this.step = 0;
+    this.objs = level.objects.map(o => Object.assign({}, o, { baseSolid: o.role !== 'hazard' && o.role !== 'goal' && o.role !== 'decor' }));
+    this.objs.forEach(o => { o.solid = o.baseSolid; });
+    const st = level.start || { x: 2500, y: 23000 };
+    this.p = { x: st.x - BLOT_W / 2, y: st.y - BLOT_H, w: BLOT_W, h: BLOT_H, vx: 0, vy: 0, grounded: false, ground: null,
+      coyote: 0, buffer: 0, jumping: false, facing: 1, prevJump: false };
+    this.ink = level.ink.lines; this.lineSeq = 0; this.spawnSeq = 0;
+    this.flags = new Set(); this.flagsNow = new Set();
+    this.traps = level.traps.map(t => ({ def: t, fired: false, at: -1, prev: false }));
+    this.pending = []; this.tools = [];
+    this.events = []; this.outcome = null; this.cause = null; this.killer = null; this.lastTrap = null;
+    this.swap = false; this.gravPm = 1000; this.jumpPm = 1000;
+    this.emit('AttemptStarted', { attempt });
+  }
+  emit(type, data) { this.events.push(Object.assign({ step: this.step, type }, data || {})); }
+  obj(id) { return this.objs.find(o => o.id === id); }
+
+  // ---------- one fixed step ----------
+  step1(input) {
+    if (this.outcome) return;
+    this.step++;
+    this.flagsNow.clear();
+    this.landedOn = null; this.leftFrom = null; this.jumpedNow = false;
+    if (input.draw) this.tryDraw(input.draw);
+    this.runPending();
+    this.updateTools();
+    this.moveObjects();
+    if (this.outcome) return;
+    this.movePlayer(input);
+    this.checkPlayer();
+    if (this.outcome) return;
+    this.evalTraps(input);
+  }
+
+  // ---------- drawing (the ink system) ----------
+  /** Snaps a drag to a horizontal or vertical line on the quarter-tile grid and checks the rules. */
+  planLine(d) {
+    const k = this.k, L = this.L, q = v => Math.round(v / 250) * 250;
+    const pen = d.pen || 'pen';
+    const dx = d.x2 - d.x1, dy = d.y2 - d.y1;
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const raw = horizontal ? Math.abs(dx) : Math.abs(dy);
+    const dir = horizontal ? (sign(dx) || 1) : (sign(dy) || 1);
+    const len = Math.min(L.ink.maxLen * TILE, Math.max(TILE, q(raw)));
+    let rect;
+    if (horizontal) { const x1 = q(d.x1), y = q(d.y1), x2 = x1 + dir * len; rect = { x: Math.min(x1, x2), y, w: len, h: k.thick }; }
+    else { const x = q(d.x1), y1 = q(d.y1), y2 = y1 + dir * len; rect = { x: x - k.thick / 2, y: Math.min(y1, y2), w: k.thick, h: len }; }
+    let reason = null;
+    if (!L.ink.pens.includes(pen)) reason = 'pen';
+    else if (this.ink <= 0) reason = 'noInk';
+    else if (raw < 500) reason = 'tooShort';
+    else if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > FIELD_W || rect.y + rect.h > FIELD_H) reason = 'outside';
+    else if (rect.x < L.margin * TILE) reason = 'margin';
+    else if (overlap(rect, this.p)) reason = 'blot';
+    return { rect, pen, horizontal, ok: !reason, reason };
+  }
+  tryDraw(d) {
+    const plan = this.planLine(d);
+    if (!plan.ok) { this.emit('LineRejected', { reason: plan.reason }); return false; }
+    const pen = plan.pen, id = 'line' + (++this.lineSeq);
+    this.objs.push(Object.assign({ id, role: 'line', look: 'line', pen, visible: true, harmful: false, ghost: false, trap: null,
+      solid: true, baseSolid: true, oneWay: pen === 'hi', bounce: pen === 'hi', born: this.step,
+      expires: pen === 'pencil' ? this.step + this.k.pencilLife : 0, horizontal: plan.horizontal }, plan.rect));
+    this.ink--;
+    this.emit('LineDrawn', { id, pen, rect: plan.rect });
+    this.emit('InkChanged', { left: this.ink });
+    this.raise('lineDrawn');
+    return true;
+  }
+  raise(flag) { this.flags.add(flag); this.flagsNow.add(flag); }
+  removeObj(o, why) {
+    const i = this.objs.indexOf(o);
+    if (i >= 0) this.objs.splice(i, 1);
+    if (this.p.ground === o.id) { this.p.ground = null; this.p.grounded = false; }
+    this.emit(o.role === 'line' ? 'LineErased' : 'ObjectHidden', { id: o.id, why });
+  }
+
+  // ---------- Doodler tools and delayed actions ----------
+  runPending() {
+    const due = this.pending.filter(a => a.at <= this.step);
+    if (!due.length) return;
+    this.pending = this.pending.filter(a => a.at > this.step);
+    for (const a of due) this.exec(a.action, a.trap);
+  }
+  updateTools() {
+    const s = this.step;
+    for (const t of this.tools.slice()) {
+      if (s < t.end) continue;
+      this.tools.splice(this.tools.indexOf(t), 1);
+      if (t.kind === 'eraser') {
+        if (t.target === 'playerLine') {
+          for (const o of this.objs.filter(o => o.role === 'line' && (!t.rect || overlap(o, t.rect)))) this.removeObj(o, 'eraser');
+        } else {
+          const o = this.obj(t.target);
+          if (o && o.visible) { o.visible = false; o.solid = false; o.erased = true; this.emit('ObjectHidden', { id: o.id, why: 'eraser' }); }
+        }
+      } else if (t.kind === 'scribble') {
+        const o = this.obj(t.target);
+        if (o) { o.harmful = true; this.emit('ScribbleArmed', { id: o.id }); }
+      } else if (t.kind === 'ruler') {
+        const o = this.obj(t.target);
+        if (o) { o.falling = true; o.vy = 0; o.tween = null; }
+      } else if (t.kind === 'whiteout') {
+        const o = this.obj(t.target);
+        if (o) { o.visible = false; o.ghost = true; this.emit('WhitedOut', { id: o.id }); }
+      } else if (t.kind === 'unswap') {
+        this.swap = false;
+      }
+    }
+    for (const o of this.objs.slice()) if (o.expires && s >= o.expires) this.removeObj(o, 'pencil');
+  }
+
+  exec(a, trap) {
+    const s = this.step, k = this.k;
+    const verb = VERBS.find(v => v in a);
+    const target = a[verb];
+    const o = typeof target === 'string' ? this.obj(target) : null;
+    switch (verb) {
+      case 'hide': if (o) { o.visible = false; o.solid = false; this.emit('ObjectHidden', { id: o.id }); } break;
+      case 'show': if (o) { o.visible = true; o.ghost = false; o.solid = o.baseSolid; this.emit('ObjectShown', { id: o.id }); } break;
+      case 'solid': if (o) { o.solid = a.value !== false; } break;
+      case 'move': if (o) {
+        const to = a.to || [o.x / TILE, o.y / TILE];
+        o.tween = { fx: o.x, fy: o.y, tx: Math.round(to[0] * TILE), ty: Math.round(to[1] * TILE), start: s, dur: Math.max(1, Math.round((a.time || 0.5) * HZ)), ease: a.ease || 'linear' };
+        o.trap = trap.id; this.emit('ObjectMoved', { id: o.id });
+      } break;
+      case 'fall': if (o) { o.falling = true; o.vy = 0; o.tween = null; o.trap = trap.id; } break;
+      case 'spawn': {
+        const at = a.at || [0, 0], vel = a.vel || [0, 0], id = `${target}#${++this.spawnSeq}`;
+        this.objs.push({ id, role: 'hazard', look: target, cause: target, x: Math.round(at[0] * TILE), y: Math.round(at[1] * TILE), w: 500, h: 500,
+          visible: true, harmful: true, ghost: false, solid: false, baseSolid: false, trap: trap.id,
+          vel: [Math.round(vel[0] * TILE / HZ), Math.round(vel[1] * TILE / HZ)] });
+        this.emit('Spawned', { id, kind: target });
+      } break;
+      case 'swapControls':
+        this.swap = true;
+        if (a.time) this.tools.push({ kind: 'unswap', start: s, end: s + Math.round(a.time * HZ) });
+        break;
+      case 'gravity': this.gravPm = Math.round(target * 1000); break;
+      case 'jumpScale': this.jumpPm = Math.round(target * 1000); break;
+      case 'moveGoal': case 'moveCorner': {
+        const g = this.objs.find(x => x.role === 'goal');
+        if (g) { g.x = Math.round(target[0] * TILE); g.y = Math.round(target[1] * TILE); this.emit('CornerMoved', { at: target }); }
+      } break;
+      case 'say': this.emit('Say', { key: target, at: a.at || null }); break;
+      case 'shake': this.emit('Shake', { amount: target }); break;
+      case 'sfx': this.emit('Sfx', { name: target }); break;
+      case 'erase': {
+        const line = target === 'playerLine';
+        const t = { kind: 'eraser', target, start: s, end: s + (line ? k.eraserLine : k.eraser), trap: trap.id, rect: a.rect ? tileRect(a.rect) : null };
+        this.tools.push(t);
+        this.emit('DoodlerTool', { tool: 'eraser', target });
+      } break;
+      case 'scribble': {
+        const r = tileRect(target.rect), id = target.id || `${trap.id}-scribble`;
+        this.objs.push(Object.assign({ id, role: 'hazard', look: 'scribble', kind: target.kind || 'spikes', cause: 'scribbledSpikes',
+          visible: true, harmful: false, ghost: false, solid: false, baseSolid: false, trap: trap.id, drawStart: s, drawEnd: s + k.scribble }, r));
+        this.tools.push({ kind: 'scribble', target: id, start: s, end: s + k.scribble });
+        this.emit('ScribbleStarted', { id });
+      } break;
+      case 'rulerDrop': if (o) {
+        o.trap = trap.id; o.danger = true; o.cause = 'crushedByRuler';
+        this.tools.push({ kind: 'ruler', target: o.id, start: s, end: s + k.ruler });
+        this.emit('DoodlerTool', { tool: 'ruler', target: o.id });
+      } break;
+      case 'whiteout': if (o) {
+        this.tools.push({ kind: 'whiteout', target: o.id, start: s, end: s + k.whiteout });
+        this.emit('DoodlerTool', { tool: 'whiteout', target: o.id });
+      } break;
+    }
+  }
+
+  // ---------- moving objects ----------
+  solidsFor(except) { return this.objs.filter(o => o.solid && o !== except && o.role !== 'hazard'); }
+  moveObjects() {
+    const p = this.p, k = this.k;
+    for (const o of this.objs.slice()) {
+      let dx = 0, dy = 0;
+      if (o.tween) {
+        const t = o.tween, e0 = Math.min(1000, idiv((this.step - t.start) * 1000, t.dur));
+        const e = t.ease === 'in' ? idiv(e0 * e0, 1000) : t.ease === 'out' ? 1000 - idiv((1000 - e0) * (1000 - e0), 1000) : e0;
+        const nx = t.fx + idiv((t.tx - t.fx) * e, 1000), ny = t.fy + idiv((t.ty - t.fy) * e, 1000);
+        dx = nx - o.x; dy = ny - o.y; o.x = nx; o.y = ny;
+        if (e0 >= 1000) o.tween = null;
+      } else if (o.falling) {
+        o.vy = Math.min(k.maxFall, o.vy + k.gDown);
+        let move = o.vy, hit = null;
+        for (const s of this.solidsFor(o)) {
+          if (s.oneWay) continue;
+          if (s.x < o.x + o.w && o.x < s.x + s.w && s.y >= o.y + o.h && s.y < o.y + o.h + move) { move = s.y - (o.y + o.h); hit = s; }
+        }
+        const swept = { x: o.x, y: o.y, w: o.w, h: o.h + move };
+        o.y += move; dy = move;
+        if (o.solid && overlap(swept, p) && p.y + p.h > swept.y + 1) { this.kill(o.cause || 'crushed', o.trap); return; }
+        if (hit) { o.falling = false; o.vy = 0; o.danger = false; this.emit('ObjectLanded', { id: o.id, on: hit.id }); }
+      } else if (o.vel) {
+        o.x += o.vel[0]; o.y += o.vel[1]; dx = o.vel[0]; dy = o.vel[1];
+        if (o.x > FIELD_W + TILE || o.x + o.w < -TILE || o.y > FIELD_H + TILE || o.y + o.h < -10 * TILE) { this.removeObj(o, 'left'); continue; }
+      }
+      if (!dx && !dy || !o.solid) continue;
+      // carry Blot when standing on it, push when it runs into Blot, crush when there is no room
+      if (p.ground === o.id) { this.sweepX(p, dx, o); if (dy > 0) this.sweepY(p, dy, o); }
+      if (overlap(o, p)) {
+        if (dx) this.sweepX(p, dx, o);
+        if (overlap(o, p) && dy) this.sweepY(p, dy, o);
+        if (overlap(o, p) || this.solidsFor(null).some(s => !s.oneWay && overlap(s, p))) { this.kill('crushed', o.trap); return; }
+      }
+    }
+  }
+
+  // ---------- the player ----------
+  /** Moves a box along x, stopping at the first solid; returns the solid it hit. */
+  sweepX(b, dx, except) {
+    if (!dx) return null;
+    let hit = null;
+    for (const s of this.solidsFor(except)) {
+      if (s.oneWay || !(s.y < b.y + b.h && b.y < s.y + s.h)) continue;
+      if (dx > 0 && s.x >= b.x + b.w && s.x < b.x + b.w + dx) { dx = s.x - (b.x + b.w); hit = s; }
+      else if (dx < 0 && s.x + s.w <= b.x && s.x + s.w > b.x + dx) { dx = s.x + s.w - b.x; hit = s; }
+    }
+    b.x += dx;
+    return hit;
+  }
+  sweepY(b, dy, except) {
+    if (!dy) return null;
+    let hit = null;
+    for (const s of this.solidsFor(except)) {
+      if (!(s.x < b.x + b.w && b.x < s.x + s.w)) continue;
+      if (dy > 0 && s.y >= b.y + b.h && s.y < b.y + b.h + dy) { dy = s.y - (b.y + b.h); hit = s; }
+      else if (dy < 0 && !s.oneWay && s.y + s.h <= b.y && s.y + s.h > b.y + dy) { dy = s.y + s.h - b.y; hit = s; }
+    }
+    b.y += dy;
+    return hit;
+  }
+  movePlayer(input) {
+    const p = this.p, k = this.k;
+    let left = !!input.left, right = !!input.right;
+    if (this.swap) [left, right] = [right, left];
+    const dir = (right ? 1 : 0) - (left ? 1 : 0);
+    if (dir) p.facing = dir;
+    const target = dir * k.run;
+    if (!dir) p.vx = approach(p.vx, 0, k.decel);
+    else p.vx = approach(p.vx, target, sign(p.vx) === -dir ? k.accel + k.decel : k.accel);
+
+    const jump = !!input.jump;
+    if (jump && !p.prevJump) p.buffer = k.buffer + 1;
+    p.prevJump = jump;
+    if (p.buffer > 0 && (p.grounded || p.coyote > 0)) {
+      p.vy = -idiv(k.jump * this.jumpPm, 1000);
+      p.grounded = false; p.ground = null; p.coyote = 0; p.buffer = 0; p.jumping = true; this.jumpedNow = true;
+      this.emit('Jumped');
+    }
+    if (p.jumping && !jump && p.vy < 0) { p.vy = idiv(p.vy * k.jumpCutPm, 1000); p.jumping = false; }
+    if (p.vy >= 0) p.jumping = false;
+    const g = idiv((p.vy < 0 ? k.gUp : k.gDown) * this.gravPm, 1000);
+    p.vy = Math.min(k.maxFall, p.vy + g);
+
+    if (this.sweepX(p, p.vx, null)) p.vx = 0;
+    const wasGrounded = p.grounded, prevGround = p.ground;
+    const hit = this.sweepY(p, p.vy, null);
+    if (hit && p.vy > 0) {
+      if (hit.bounce) {
+        p.vy = -k.hiJump; p.grounded = false; p.ground = null; p.jumping = false;
+        this.landedOn = hit.id; this.emit('Bounced', { on: hit.id });
+      } else { p.vy = 0; p.grounded = true; p.ground = hit.id; }
+    } else {
+      if (hit && p.vy < 0) p.vy = 0;
+      p.grounded = false; p.ground = null;
+    }
+    if (p.grounded && (!wasGrounded || prevGround !== p.ground)) { this.landedOn = p.ground; if (!wasGrounded) this.emit('Landed', { on: p.ground }); }
+    if (wasGrounded && prevGround && prevGround !== p.ground) this.leftFrom = prevGround;
+    if (p.grounded) p.coyote = 0;
+    else if (wasGrounded && !this.jumpedNow) p.coyote = k.coyote;
+    else if (p.coyote > 0) p.coyote--;
+    if (p.buffer > 0) p.buffer--;
+  }
+  hitbox(o) {
+    if (o.look === 'spikes' || o.look === 'scribble') return { x: o.x + 100, y: o.y + 400, w: o.w - 200, h: o.h - 400 };
+    return o;
+  }
+  checkPlayer() {
+    const p = this.p;
+    for (const o of this.objs) {
+      if (o.role !== 'hazard' || !o.visible || !o.harmful) continue;
+      if (overlap(this.hitbox(o), p)) { this.kill(o.cause || 'hazard', o.trap); return; }
+    }
+    if (p.y > FIELD_H) { this.kill('fellOffPage', null); return; }
+    const g = this.objs.find(o => o.role === 'goal' && o.visible);
+    if (g && overlap(g, p)) { this.outcome = 'won'; this.emit('GoalReached'); }
+  }
+  kill(cause, trap) {
+    if (this.outcome) return;
+    this.outcome = 'dead'; this.cause = cause; this.killer = trap || this.lastTrap || null;
+    this.emit('Died', { cause, trap: this.killer });
+  }
+
+  // ---------- traps ----------
+  triggered(w, input) {
+    const p = this.p, s = this.step;
+    if (w.enter) return overlap(tileRect(w.enter), p);
+    if (w.near) {
+      const o = this.obj(w.near[0]); if (!o || !o.visible && !o.ghost) return false;
+      const gap = Math.max(o.x - (p.x + p.w), p.x - (o.x + o.w), o.y - (p.y + p.h), p.y - (o.y + o.h), 0);
+      return gap <= Math.round(w.near[1] * TILE);
+    }
+    if (w.land) return this.landedOn === w.land;
+    if (w.leave) return this.leftFrom === w.leave;
+    if (w.jump) return this.jumpedNow;
+    if (w.time !== undefined) return s >= Math.round(w.time * HZ);
+    if (w.after) { const t = this.traps.find(x => x.def.id === w.after[0]); return !!t && t.fired && s >= t.at + Math.round(w.after[1] * HZ); }
+    if (w.input) return w.input === 'X' ? !!input.special : false;
+    if (w.flag) return this.flagsNow.has(w.flag);
+    return false;
+  }
+  conditionsHold(c) {
+    if (!c) return true;
+    if (c.attempt !== undefined) {
+      const m = /^(>=|<=|==|>|<)?\s*(\d+)$/.exec(String(c.attempt)); if (!m) return false;
+      const n = +m[2], a = this.attempt, op = m[1] || '==';
+      if (!(op === '>=' ? a >= n : op === '<=' ? a <= n : op === '>' ? a > n : op === '<' ? a < n : a === n)) return false;
+    }
+    if (c.notFlag && this.flags.has(c.notFlag)) return false;
+    if (c.facing && (c.facing === 'left' ? -1 : 1) !== this.p.facing) return false;
+    if (c.grounded !== undefined && c.grounded !== this.p.grounded) return false;
+    return true;
+  }
+  evalTraps(input) {
+    for (const t of this.traps) {
+      if (t.fired && !t.def.repeat) continue;
+      const trig = this.triggered(t.def.when || {}, input);
+      const edge = trig && (!t.def.repeat || !t.prev);
+      t.prev = trig;
+      if (!edge || !this.conditionsHold(t.def.if)) continue;
+      t.fired = true; t.at = this.step; this.lastTrap = t.def.id;
+      this.emit('TrapFired', { id: t.def.id });
+      for (const a of t.def.do) {
+        const delay = Math.round((a.delay || 0) * HZ);
+        if (delay) this.pending.push({ at: this.step + delay, action: a, trap: t.def });
+        else this.exec(a, t.def);
+        if (this.outcome) return;
+      }
+    }
+  }
+
+  stateHash() {
+    const p = this.p;
+    const parts = [this.step, this.outcome, this.cause, this.killer, p.x, p.y, p.vx, p.vy, this.ink];
+    for (const o of this.objs) parts.push(o.id, o.x, o.y, o.visible ? 1 : 0, o.solid ? 1 : 0, o.harmful ? 1 : 0);
+    return hashStr(parts.join('|'));
+  }
+}
+Sim.prototype.stepOnce = Sim.prototype.step1;
+
+/* ---------- input scripts (bots and tests) ---------- */
+function parseScript(src) {
+  const ops = [];
+  let t = 0;
+  for (const tok of String(src).trim().split(/\s+/).filter(Boolean)) {
+    const at = Math.round(t * HZ);
+    let m;
+    if ((m = /^W(\d+(?:\.\d+)?)$/.exec(tok))) { t += parseFloat(m[1]); continue; }
+    if ((m = /^([+-])([RLJ])$/.exec(tok))) { ops.push({ at, op: m[2], down: m[1] === '+' }); continue; }
+    if (tok === 'J') { ops.push({ at, op: 'tapJ' }); continue; }
+    if (tok === 'X') { ops.push({ at, op: 'X' }); continue; }
+    if ((m = /^D([hp]?)\((-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\)$/.exec(tok))) {
+      const pen = m[1] === 'h' ? 'hi' : m[1] === 'p' ? 'pencil' : 'pen';
+      ops.push({ at, op: 'D', draw: { pen, x1: Math.round(+m[2] * TILE), y1: Math.round(+m[3] * TILE), x2: Math.round(+m[4] * TILE), y2: Math.round(+m[5] * TILE) } });
+      continue;
+    }
+    throw new Error(`unknown script token '${tok}'`);
+  }
+  return { ops, end: Math.round(t * HZ) };
+}
+
+/** Plays a script from the start of an attempt and reports how it ended. */
+function runScript(level, tuning, src, attempt = 1) {
+  const sc = parseScript(src);
+  const sim = new Sim(level, tuning, attempt);
+  const held = { R: false, L: false, J: false };
+  let tapUntil = -1, i = 0;
+  for (let n = 0; n < sc.end && !sim.outcome; n++) {
+    const input = { left: false, right: false, jump: false, special: false, draw: null };
+    while (i < sc.ops.length && sc.ops[i].at <= n) {
+      const o = sc.ops[i++];
+      if (o.op === 'tapJ') tapUntil = n + 6;
+      else if (o.op === 'X') input.special = true;
+      else if (o.op === 'D') input.draw = o.draw;
+      else held[o.op] = o.down;
+    }
+    input.left = held.L; input.right = held.R; input.jump = held.J || n < tapUntil;
+    sim.step1(input);
+  }
+  return { outcome: sim.outcome || 'timeout', cause: sim.cause, trap: sim.killer, steps: sim.step, seconds: sim.step / HZ,
+    hash: sim.stateHash(), events: sim.events.length, lines: sim.lineSeq, sim };
+}
+
+/** The four automatic tests every level carries (docs/ortak/PLATFORM-CEKIRDEGI.md §5). */
+function runLevelTests(def, tuning) {
+  const lvl = parseLevel(def), out = [];
+  const add = (name, ok, msg) => out.push({ name, ok, msg });
+  add('Schema_IsValid', !lvl.errors.length, lvl.errors.join('; ') || 'ok');
+  if (lvl.errors.length) return out;
+  const tryRun = (src, attempt) => { try { return runScript(lvl, tuning, src, attempt); } catch (e) { return { outcome: 'error', cause: e.message }; } };
+  for (const attempt of [1, 2]) {
+    const r = tryRun(lvl.tests.solution, attempt);
+    add(`Solution_ReachesGoal (try ${attempt})`, r.outcome === 'won',
+      r.outcome === 'won' ? `corner in ${r.seconds.toFixed(2)} s` : `${r.outcome}${r.cause ? ' by ' + r.cause : ''}${r.trap ? ' (' + r.trap + ')' : ''} at ${(r.steps / HZ || 0).toFixed(2)} s`);
+  }
+  const n = tryRun(lvl.tests.naive, 1), want = lvl.tests.naiveDiesBy;
+  const nOk = n.outcome === 'dead' && (n.trap === want || n.cause === want);
+  add('Naive_DiesByExpectedTrap', nOk, n.outcome === 'dead' ? `died by ${n.cause} (${n.trap || 'no trap'}) at ${n.seconds.toFixed(2)} s, wanted ${want}` : `${n.outcome}, wanted death by ${want}`);
+  const a = tryRun(lvl.tests.solution, 1), b = tryRun(lvl.tests.solution, 1);
+  add('Determinism_SameResultTwice', a.hash === b.hash && a.events === b.events, a.hash === b.hash ? `hash ${a.hash}` : `${a.hash} ≠ ${b.hash}`);
+  return out;
+}
+
+/**
+ * How forgiving a solution is. For every wait in the script except the last (which only walks to the corner),
+ * how many steps earlier or later it may end and still reach the corner on tries 1 and 2. The smallest window
+ * is the hardest moment of the page: a number to keep the difficulty curve honest.
+ */
+function timingWindows(lvl, tuning, src) {
+  const toks = String(src).trim().split(/\s+/);
+  const waits = toks.map((t, i) => /^W\d/.test(t) ? i : -1).filter(i => i >= 0);
+  waits.pop();
+  const wins = s => [1, 2].every(a => runScript(lvl, tuning, s, a).outcome === 'won');
+  return waits.map(i => {
+    const base = Math.round(parseFloat(toks[i].slice(1)) * HZ);
+    const at = d => { const t = toks.slice(); t[i] = 'W' + ((base + d) / HZ).toFixed(4); return t.join(' '); };
+    let early = 0; while (early < 60 && base - early - 1 >= 0 && wins(at(-(early + 1)))) early++;
+    let late = 0; while (late < 60 && wins(at(late + 1))) late++;
+    return { token: i, what: toks.slice(Math.max(0, i - 1), i + 2).join(' '), early, late, window: early + late + 1 };
+  });
+}
+
+/** One row of the page report (the prototype's version of tools/levels-report.md). */
+function levelReport(def, tuning) {
+  const lvl = parseLevel(def);
+  if (lvl.errors.length) return { id: def.id, error: lvl.errors.join('; ') };
+  const sol = runScript(lvl, tuning, lvl.tests.solution, 1), naive = runScript(lvl, tuning, lvl.tests.naive, 1);
+  const win = timingWindows(lvl, tuning, lvl.tests.solution);
+  const tight = win.reduce((a, b) => (!a || b.window < a.window ? b : a), null);
+  return {
+    id: def.id, title: def.title, traps: lvl.traps.length, ink: lvl.ink.lines,
+    solutionSeconds: sol.outcome === 'won' ? sol.seconds : null, linesUsed: sol.lines,
+    naiveDiesAt: naive.outcome === 'dead' ? naive.seconds : null, naiveDiesBy: naive.trap || naive.cause,
+    tightestSteps: tight ? tight.window : null, tightestAt: tight ? tight.what : '-'
+  };
+}
+
+/* =====================================================================================================
+   GAME: drawing, input, menus. Reads the simulation, never changes its rules.
+   ===================================================================================================== */
+
+const LEVEL_DEFS = JSON.parse(document.getElementById('levelData').textContent);
+const STR = {
+  'level.math01.title': 'Page One', 'level.math02.title': 'Nope', 'level.math03.title': 'Your Turn',
+  'level.math04.title': 'Eraser Duty', 'level.math05.title': 'Ruler', 'level.math06.title': 'Whiteout',
+  'note.whatIf': 'hmm… what if this floor vanished?', 'note.nope': 'nope.', 'note.yourTurn': 'your turn. draw something.',
+  'note.mine': 'mine.', 'note.cantSee': 'now you see it…',
+  'hint.run': 'run, jump, touch the folded corner', 'hint.red': 'red means trouble',
+  'hint.draw': 'hold the pen and drag across the gap'
+};
+const tr = k => STR[k] || k;
+
+const C = { paper: '#FBFAF5', grid: '#DCE6F3', margin: '#E7A0A0', hole: '#E4DFD2', ink: '#1F3C9E', dark: '#0E1A44', red: '#B83232',
+  hi: '#FFE45C', pencilBody: '#F5C542', pencilDark: '#D9A72E', eraser: '#F29BB0', sleeve: '#7EA0E0', graphite: '#3A3A3A',
+  pencilText: '#4A4A55', pencilGrey: '#6C6C78', desk: '#E9E6E1', whiteout: '#FFFFFF', emboss: '#E4DFD2' };
+const FONT = '"Patrick Hand","Patrick Hand Local","Comic Sans MS",cursive';
+
+// storage with an in-memory fallback for private windows
+const store = (() => { const mem = {}; return {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return k in mem ? mem[k] : d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { mem[k] = v; } } }; })();
+
+let tuningRaw = Object.assign({}, DEFAULT_TUNING, store.get('otm_tuning', {}));
+let tuning = compileTuning(tuningRaw);
+const done = new Set(store.get('otm_done', []));
+
+// layout in logical pixels, landscape: 1080 high (wider phones get more width), the field 30 x 14 tiles of 60 px
+// under an 84 px HUD, the buttons in a 156 px band below it
+const TS = 60, Y0 = 84, FIELD_PX_W = COLS * TS, FIELD_PX_H = ROWS * TS;
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+let VW = 1920, VH = 1080, X0 = 60, scale = 1, offX = 0, dpr = 1, portrait = false;
+const ux = v => X0 + v * TS / TILE, uy = v => Y0 + v * TS / TILE;
+
+const G = {
+  levelIndex: 0, level: null, sim: null, attempt: 1, tries: 0,
+  deadUntil: 0, deathAt: null, wonShown: false, startTime: 0,
+  notes: [], fx: [], shake: 0, lastSeen: 0
+};
+
+function loadLevel(i) {
+  G.levelIndex = Math.max(0, Math.min(LEVEL_DEFS.length - 1, i));
+  G.level = parseLevel(LEVEL_DEFS[G.levelIndex]);
+  if (G.level.errors.length) console.warn(G.level.id, G.level.errors);
+  G.attempt = 1; G.tries = 0; G.startTime = performance.now();
+  startAttempt();
+  store.set('otm_level', G.levelIndex);
+  hideCard();
+}
+function startAttempt() {
+  G.sim = new Sim(G.level, tuning, G.attempt);
+  G.lastSeen = 0; G.notes = []; G.deadUntil = 0; G.deathAt = null; G.wonShown = false;
+  input.drawing = null;
+}
+
+/* ---------- controls ---------- */
+const input = { keys: new Set(), ptr: new Map(), penArmed: false, drawing: null, queued: null, penDownAt: 0, penDrew: false };
+function buttons() {
+  // thumbs rest in the lower corners: run on the left, pen and jump on the right
+  const s = 150, y = VH - s - 4, side = Math.max(24, X0 - s - 24 > 24 ? X0 - s - 24 : 24);
+  return [
+    { id: 'left', x: side, y, w: s, h: s },
+    { id: 'right', x: side + s + 28, y, w: s, h: s },
+    { id: 'pen', x: VW - side - 190 - 28 - s, y, w: s, h: s },
+    { id: 'jump', x: VW - side - 190, y, w: 190, h: s },
+    { id: 'menu', x: X0, y: 8, w: 84, h: 68 }
+  ];
+}
+function buttonAt(x, y) {
+  for (const b of buttons()) {
+    const pad = b.id === 'menu' ? 0 : 20;
+    if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return b.id;
+  }
+  return null;
+}
+const inField = (x, y) => x >= X0 && x <= X0 + FIELD_PX_W && y >= Y0 && y <= Y0 + FIELD_PX_H;
+const toUnits = (x, y) => ({ x: Math.round((x - X0) * TILE / TS), y: Math.round((y - Y0) * TILE / TS) });
+const penActive = () => input.keys.has('pen') || input.penArmed || [...input.ptr.values()].some(p => p.role === 'pen');
+const held = role => [...input.ptr.values()].some(p => p.role === role);
+
+function logical(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left - offX) / scale, y: (e.clientY - r.top) / scale };
+}
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  if (e.pointerType === 'touch' || portrait) goFullscreen();
+  if (portrait) return;
+  const { x, y } = logical(e);
+  const b = buttonAt(x, y);
+  if (b === 'menu') { openMenu(); return; }
+  if (b) {
+    input.ptr.set(e.pointerId, { role: b });
+    if (b === 'pen') { input.penDownAt = performance.now(); input.penDrew = false; }
+    if (G.sim && G.sim.outcome === 'won') { /* buttons do nothing on the card */ }
+    return;
+  }
+  if (inField(x, y) && penActive() && G.sim && !G.sim.outcome) {
+    const u = toUnits(x, y);
+    input.drawing = { id: e.pointerId, x1: u.x, y1: u.y, x2: u.x, y2: u.y };
+    input.ptr.set(e.pointerId, { role: 'draw' });
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = input.ptr.get(e.pointerId); if (!p) return;
+  const { x, y } = logical(e);
+  if (p.role === 'draw' && input.drawing && input.drawing.id === e.pointerId) { const u = toUnits(x, y); input.drawing.x2 = u.x; input.drawing.y2 = u.y; }
+  else if (p.role === 'left' || p.role === 'right') { const b = buttonAt(x, y); if (b === 'left' || b === 'right') p.role = b; }
+});
+function endPointer(e) {
+  const p = input.ptr.get(e.pointerId); if (!p) return;
+  input.ptr.delete(e.pointerId);
+  if (p.role === 'draw' && input.drawing && input.drawing.id === e.pointerId) {
+    const d = input.drawing; input.drawing = null;
+    if (e.type === 'pointerup') { input.queued = { x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, pen: G.level.ink.pens[0] }; input.penDrew = true; input.penArmed = false; }
+  }
+  if (p.role === 'pen' && performance.now() - input.penDownAt < 250 && !input.penDrew) input.penArmed = !input.penArmed;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', KeyE: 'pen' };
+window.addEventListener('keydown', e => {
+  if (!menuEl.hidden) { if (e.code === 'Escape') closeMenu(); return; }
+  if (e.code === 'Escape') { openMenu(); return; }
+  if (e.code === 'KeyR') { restart(); return; }
+  if (e.code === 'Enter' && G.sim && G.sim.outcome === 'won') { loadLevel(G.levelIndex + 1); return; }
+  const k = KEYMAP[e.code]; if (k) { input.keys.add(k); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) input.keys.delete(k); });
+window.addEventListener('blur', () => { input.keys.clear(); input.ptr.clear(); input.drawing = null; });
+function restart() { G.attempt = 1; G.tries = 0; G.startTime = performance.now(); startAttempt(); hideCard(); }
+
+function frameInput() {
+  const i = {
+    left: input.keys.has('left') || held('left'), right: input.keys.has('right') || held('right'),
+    jump: input.keys.has('jump') || held('jump'), special: false, draw: input.queued
+  };
+  input.queued = null;
+  return i;
+}
+
+/* ---------- loop ---------- */
+let acc = 0, lastT = 0;
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000)); lastT = now;
+  update(dt, now); draw(now);
+  requestAnimationFrame(frame);
+}
+function update(dt, now) {
+  if (!menuEl.hidden || G.frozen) return;
+  const sim = G.sim;
+  if (sim.outcome === 'dead') {
+    if (now >= G.deadUntil) { G.attempt++; startAttempt(); }
+    return;
+  }
+  if (sim.outcome === 'won') return;
+  const slow = penActive() || input.drawing ? tuningRaw.drawSlow : 1;
+  acc += dt * slow;
+  let n = 0;
+  while (acc >= 1 / HZ && n < 6) {
+    acc -= 1 / HZ; n++;
+    sim.step1(frameInput());
+    readEvents(now);
+    if (sim.outcome) { acc = 0; break; }
+  }
+  if (n >= 6) acc = 0;
+}
+function readEvents(now) {
+  const ev = G.sim.events;
+  for (; G.lastSeen < ev.length; G.lastSeen++) {
+    const e = ev[G.lastSeen];
+    if (e.type === 'Say') G.notes.push({ text: tr(e.key), at: e.at, born: now });
+    else if (e.type === 'Shake') G.shake = Math.max(G.shake, 18);
+    else if (e.type === 'Died') {
+      G.tries++; G.deadUntil = now + 350; G.deathAt = { x: G.sim.p.x + BLOT_W / 2, y: G.sim.p.y + BLOT_H, t: now, cause: e.cause };
+      G.shake = 14; buzz(40);
+      burst(G.deathAt.x, G.sim.p.y + BLOT_H / 2, C.ink, 14);
+    }
+    else if (e.type === 'GoalReached') { buzz(15); done.add(G.level.id); store.set('otm_done', [...done]); setTimeout(showCard, 380); }
+    else if (e.type === 'LineErased' || (e.type === 'ObjectHidden' && e.why === 'eraser')) {
+      const o = G.sim.objs.find(x => x.id === e.id); const r = o || null;
+      if (r) burst(r.x + r.w / 2, r.y + r.h / 2, C.eraser, 10);
+    }
+    else if (e.type === 'LineDrawn') buzz(8);
+    else if (e.type === 'LineRejected') G.notes.push({ text: { noInk: 'no ink left', margin: 'not past the margin', blot: 'not through Blot', tooShort: 'too short', outside: 'off the page', pen: 'not with that pen' }[e.reason] || e.reason, at: null, born: now, grey: true });
+    else if (e.type === 'Landed' && G.sim.p.vy === 0) G.land = now;
+  }
+}
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not available */ } }
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.4, s = 120 + Math.random() * 220;
+    G.fx.push({ x: ux(x), y: uy(y), vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, r: 4 + Math.random() * 6, color, born: performance.now() });
+  }
+}
+
+/* ---------- drawing helpers ---------- */
+function h32(a) { a |= 0; a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); a = Math.imul(a ^ (a >>> 16), 0x45d9f3b); return (a ^ (a >>> 16)) >>> 0; }
+let boil = 0; // changes 8 times a second: the "boiling" hand-drawn lines
+const jit = (seed, i, amp) => ((h32(seed * 7919 + i * 104729 + boil * 15485863) % 1000) / 1000 - 0.5) * 2 * amp;
+function seedOf(s) { return hashStr(String(s)) & 0xffff; }
+function wobLine(x1, y1, x2, y2, seed, amp = 1.6, cont = false) {
+  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.round(len / 46));
+  const nx = -(y2 - y1) / (len || 1), ny = (x2 - x1) / (len || 1);
+  if (!cont) ctx.moveTo(x1 + jit(seed, 0, amp * 0.6), y1 + jit(seed, 1, amp * 0.6));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, o = i === n ? jit(seed, i * 3, amp * 0.6) : jit(seed, i * 3, amp);
+    ctx.lineTo(x1 + (x2 - x1) * t + nx * o, y1 + (y2 - y1) * t + ny * o);
+  }
+}
+function wobRect(x, y, w, h, seed, amp) {
+  ctx.beginPath();
+  wobLine(x, y, x + w, y, seed, amp); wobLine(x + w, y, x + w, y + h, seed + 1, amp, true);
+  wobLine(x + w, y + h, x, y + h, seed + 2, amp, true); wobLine(x, y + h, x, y, seed + 3, amp, true);
+  ctx.closePath();
+}
+function hatch(x, y, w, h, seed, alpha = 0.55) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.globalAlpha = alpha; ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  // lines sit on a page-wide diagonal grid (px + py a multiple of 16), so touching pieces hatch seamlessly
+  const first = -h - (((Math.round(x + y + h) % 16) + 16) % 16);
+  for (let i = first; i < w; i += 16) wobLine(x + i, y + h, x + i + h, y, Math.round(x + i + y + h), 0.8);
+  ctx.stroke(); ctx.restore();
+}
+function dropPath(cx, top, w, h) {
+  const r = w / 2, cy = top + h - r;
+  ctx.beginPath();
+  ctx.moveTo(cx, top);
+  ctx.bezierCurveTo(cx - r * 0.25, top + (cy - top) * 0.45, cx - r, cy - r * 0.55, cx - r, cy);
+  ctx.arc(cx, cy, r, Math.PI, 0, true);
+  ctx.bezierCurveTo(cx + r, cy - r * 0.55, cx + r * 0.25, top + (cy - top) * 0.45, cx, top);
+  ctx.closePath();
+}
+function text(str, x, y, size, color, rot = 0, align = 'left') {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180);
+  ctx.font = `${size}px ${FONT}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(str, 0, 0); ctx.restore();
+}
+function zigzag(x, y, w, h, progress, seed) {
+  const teeth = Math.max(1, Math.round(w / (TS * 0.5)));
+  const tw = w / teeth, total = teeth * 2;
+  const upto = progress * total;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  for (let i = 1; i <= total && i <= Math.ceil(upto); i++) {
+    const f = Math.min(1, upto - (i - 1));
+    const px = x + i * tw / 2, py = i % 2 ? y + h * 0.35 : y + h;
+    const qx = x + (i - 1) * tw / 2, qy = (i - 1) % 2 ? y + h * 0.35 : y + h;
+    ctx.lineTo(qx + (px - qx) * f + jit(seed, i, 1.4), qy + (py - qy) * f + jit(seed, i + 50, 1.4));
+  }
+}
+
+/* ---------- the page ---------- */
+function drawPaper() {
+  ctx.fillStyle = C.paper; ctx.fillRect(0, 0, VW, VH);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = X0 % (TS / 2); x <= VW; x += TS / 2) { ctx.moveTo(x, 0); ctx.lineTo(x, VH); }
+  for (let y = Y0 % (TS / 2); y <= VH; y += TS / 2) { ctx.moveTo(0, y); ctx.lineTo(VW, y); }
+  ctx.stroke();
+  // spiral holes along the top (a notebook turned sideways) and the margin line
+  ctx.fillStyle = C.hole;
+  for (let x = 44; x < VW; x += 88) { ctx.beginPath(); ctx.arc(x, 16, 9, 0, Math.PI * 2); ctx.fill(); }
+  const mx = ux(G.level.margin * TILE);
+  ctx.strokeStyle = C.margin; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(mx, 0); ctx.lineTo(mx, VH); ctx.stroke();
+}
+function drawDecor() {
+  for (const d of G.level.decor) {
+    const hint = d.hint;
+    text(tr(d.text), ux(d.at[0] * TILE), uy(d.at[1] * TILE), hint ? 46 : 54, hint ? C.pencilText : C.pencilGrey, hint ? 0 : -3);
+  }
+}
+function drawObject(o, sim, now) {
+  const x = ux(o.x), y = uy(o.y), w = o.w * TS / TILE, h = o.h * TS / TILE, seed = seedOf(o.id);
+  if (o.look === 'none') return;
+  if (o.ghost) { // whiteout: invisible but solid; only a faint raised trace
+    ctx.save(); ctx.globalAlpha = 0.9; ctx.strokeStyle = C.emboss; ctx.lineWidth = 3; ctx.setLineDash([6, 8]);
+    wobRect(x + 2, y + 2, w - 4, h - 4, seed, 0.8); ctx.stroke(); ctx.restore();
+    return;
+  }
+  if (!o.visible) return;
+  if (o.role === 'goal') { drawCorner(x, y, w, h); return; }
+  if (o.role === 'line') { drawLine(o, x, y, w, h, sim); return; }
+  if (o.role === 'hazard') {
+    ctx.save(); ctx.strokeStyle = C.red; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (o.look === 'scribble') {
+      const p = o.harmful ? 1 : Math.min(1, (sim.step - o.drawStart) / Math.max(1, o.drawEnd - o.drawStart));
+      ctx.globalAlpha = o.harmful ? 1 : 0.75; ctx.lineWidth = o.harmful ? 6 : 4;
+      zigzag(x, y, w, h, p, seed); ctx.stroke();
+      if (!o.harmful) drawPencilTip(x + w * p, y + h * 0.5, true);
+    } else if (o.look === 'spikes') { zigzag(x, y, w, h, 1, seed); ctx.stroke(); }
+    else { ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, w / 2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+    return;
+  }
+  if (o.look === 'ruler') { drawRuler(o, x, y, w, h, sim); return; }
+  if (o.role === 'platform') {
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 4; ctx.beginPath(); wobLine(x, y + 2, x + w, y + 2, seed); ctx.stroke();
+    return;
+  }
+  // walls, floors, ledges: hatching, and a blue ballpoint outline only where the edge is open, so pieces that
+  // touch read as one shape (an erasable floor piece must not give itself away)
+  hatch(x, y, w, h, seed);
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of exposedEdges(o, sim)) wobLine(ux(x1), uy(y1), ux(x2), uy(y2), seed + x1 + y1, 1.6);
+  ctx.stroke();
+}
+/** The parts of a solid's outline that no other visible solid touches. */
+function exposedEdges(o, sim) {
+  const others = sim.objs.filter(s => s !== o && s.visible && s.role === 'solid' && s.look !== 'none' && s.look !== 'ruler' && !s.falling);
+  const out = [];
+  const cut = (a, b, covers) => { // subtract covered intervals from [a, b]
+    let segs = [[a, b]];
+    for (const [c, d] of covers) segs = segs.flatMap(([s, e]) => d <= s || c >= e ? [[s, e]] : [[s, Math.max(s, c)], [Math.min(e, d), e]].filter(([p, q]) => q > p));
+    return segs;
+  };
+  const X = o.x, Y = o.y, R = o.x + o.w, B = o.y + o.h;
+  for (const [s, e] of cut(X, R, others.filter(s => s.y + s.h === Y).map(s => [s.x, s.x + s.w]))) out.push([s, Y, e, Y]);
+  for (const [s, e] of cut(X, R, others.filter(s => s.y === B).map(s => [s.x, s.x + s.w]))) out.push([s, B, e, B]);
+  for (const [s, e] of cut(Y, B, others.filter(s => s.x + s.w === X).map(s => [s.y, s.y + s.h]))) out.push([X, s, X, e]);
+  for (const [s, e] of cut(Y, B, others.filter(s => s.x === R).map(s => [s.y, s.y + s.h]))) out.push([R, s, R, e]);
+  return out;
+}
+function drawLine(o, x, y, w, h, sim) {
+  const seed = seedOf(o.id);
+  ctx.save();
+  if (o.pen === 'hi') { ctx.globalAlpha = 0.9; ctx.fillStyle = C.hi; }
+  else if (o.pen === 'pencil') { const left = (o.expires - sim.step) / sim.k.pencilLife; ctx.globalAlpha = 0.35 + 0.65 * Math.max(0, left); ctx.fillStyle = C.pencilGrey; }
+  else ctx.fillStyle = C.ink;
+  const j = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x + jit(seed, 1, j), y + jit(seed, 2, j)); ctx.lineTo(x + w + jit(seed, 3, j), y + jit(seed, 4, j));
+  ctx.lineTo(x + w + jit(seed, 5, j), y + h + jit(seed, 6, j)); ctx.lineTo(x + jit(seed, 7, j), y + h + jit(seed, 8, j));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawCorner(x, y, w, h) {
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = C.ink; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#E9E5D8';
+  ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x, y + h); ctx.lineTo(x + w * 0.35, y + h * 0.22); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawRuler(o, x, y, w, h, sim) {
+  const shadowTool = sim.tools.find(t => t.kind === 'ruler' && t.target === o.id);
+  const danger = o.danger || shadowTool;
+  if (danger) { // shadow on the surface below: the warning
+    let floor = FIELD_H;
+    for (const s of sim.objs) if (s.solid && s !== o && s.role !== 'hazard' && s.x < o.x + o.w && o.x < s.x + s.w && s.y >= o.y + o.h) floor = Math.min(floor, s.y);
+    const f = shadowTool ? Math.min(1, (sim.step - shadowTool.start) / Math.max(1, shadowTool.end - shadowTool.start)) : 1;
+    ctx.save(); ctx.globalAlpha = 0.18 + 0.2 * f; ctx.fillStyle = C.dark;
+    ctx.beginPath(); ctx.ellipse(x + w / 2, uy(floor) - 4, w / 2 * (0.6 + 0.4 * f), 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
+  const th = Math.min(h, TS * 0.7), ry = y + (h - th) / 2;
+  ctx.save();
+  if (shadowTool) ctx.translate(jit(seedOf(o.id), sim.step, 3), 0);
+  ctx.fillStyle = C.pencilBody; ctx.strokeStyle = danger ? C.red : C.ink; ctx.lineWidth = danger ? 5 : 3;
+  wobRect(x, ry, w, th, seedOf(o.id), 1); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 2.5; ctx.beginPath();
+  for (let i = 1; i < w / 14; i++) { const tx = x + i * 14, l = i % 4 === 0 ? th * 0.5 : th * 0.28; ctx.moveTo(tx, ry); ctx.lineTo(tx, ry + l); }
+  ctx.stroke(); ctx.restore();
+}
+function drawPencilTip(x, y, red) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-0.9);
+  ctx.fillStyle = red ? C.red : C.pencilBody; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.fillRect(4, -9, 90, 18); ctx.strokeRect(4, -9, 90, 18);
+  ctx.fillStyle = '#EBCB9E'; ctx.beginPath(); ctx.moveTo(4, -9); ctx.lineTo(-18, 0); ctx.lineTo(4, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = red ? C.red : C.graphite; ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-18, 0); ctx.lineTo(-10, 4); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawTools(sim, now) {
+  for (const t of sim.tools) {
+    const f = Math.min(1, (sim.step - t.start) / Math.max(1, t.end - t.start));
+    if (t.kind === 'eraser') {
+      let tx, ty;
+      if (t.target === 'playerLine') {
+        const lines = sim.objs.filter(o => o.role === 'line');
+        const r = lines[0] || { x: sim.p.x, y: sim.p.y, w: TILE, h: TILE };
+        tx = r.x + r.w / 2; ty = r.y + r.h / 2;
+      } else { const o = sim.obj(t.target); if (!o) continue; tx = o.x + o.w / 2; ty = o.y + o.h / 2; }
+      // comes down from above the page and rubs
+      const sx = tx + 3 * TILE, sy = -3 * TILE;
+      const ex = sx + (tx - sx) * Math.min(1, f * 1.3), ey = sy + (ty - sy) * Math.min(1, f * 1.3);
+      const rub = Math.sin(now / 35) * 10 * f;
+      ctx.save(); ctx.translate(ux(ex) + rub, uy(ey) - 18); ctx.rotate(0.3);
+      ctx.fillStyle = C.eraser; ctx.strokeStyle = C.ink; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-75, -40, 150, 80, 12) : ctx.rect(-75, -40, 150, 80); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.sleeve; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-75, -40, 80, 80, 8) : ctx.rect(-75, -40, 80, 80); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (t.kind === 'whiteout') {
+      const o = sim.obj(t.target); if (!o) continue;
+      const x = ux(o.x), y = uy(o.y), w = o.w * TS / TILE, h = o.h * TS / TILE;
+      ctx.save(); ctx.fillStyle = C.whiteout; ctx.globalAlpha = 0.95; ctx.fillRect(x - 4, y - 4, (w + 8) * f, h + 8);
+      ctx.translate(x + (w + 8) * f, y + h / 2); ctx.rotate(-0.5);
+      ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = C.ink; ctx.lineWidth = 3;
+      ctx.fillRect(0, -16, 110, 32); ctx.strokeRect(0, -16, 110, 32); ctx.restore();
+    }
+  }
+}
+function drawBlot(sim, now) {
+  const p = sim.p;
+  let cx = ux(p.x + p.w / 2), by = uy(p.y + p.h);
+  let w = TS * 0.8, h = TS;
+  let sx = 1, sy = 1;
+  if (!p.grounded) { const s = Math.min(0.25, Math.abs(p.vy) / 1600); sy = 1 + s; sx = 1 - s * 0.7; }
+  if (G.land && now - G.land < 120) { const k = 1 - (now - G.land) / 120; sx = 1 + 0.25 * k; sy = 1 - 0.22 * k; }
+  if (p.grounded && Math.abs(p.vx) > 10) sy *= 1 + Math.sin(now / 50) * 0.03;
+  w *= sx; h *= sy;
+  ctx.save();
+  ctx.fillStyle = C.ink;
+  dropPath(cx, by - h, w, h); ctx.fill();
+  const f = p.facing, ey = by - h * 0.38;
+  ctx.fillStyle = '#FFFFFF';
+  for (const dx of [-0.17, 0.17]) { ctx.beginPath(); ctx.ellipse(cx + (dx + f * 0.06) * w, ey, w * 0.13, h * 0.12, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = C.dark;
+  for (const dx of [-0.17, 0.17]) { ctx.beginPath(); ctx.arc(cx + (dx + f * 0.11) * w, ey + h * 0.02, w * 0.065, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(cx + f * 0.06 * w, by - h * 0.16, w * 0.09, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawSplat(now) {
+  const d = G.deathAt; if (!d) return;
+  const k = Math.min(1, (now - d.t) / 200);
+  ctx.save(); ctx.fillStyle = C.ink; ctx.globalAlpha = 0.9;
+  const cx = ux(d.x), cy = uy(d.y) - 10;
+  ctx.beginPath(); ctx.ellipse(cx, cy, 26 + 30 * k, 10 + 6 * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawNotes(now) {
+  G.notes = G.notes.filter(n => now - n.born < (n.grey ? 1400 : 2600));
+  for (const n of G.notes) {
+    const age = now - n.born, a = Math.min(1, age / 120) * Math.min(1, ((n.grey ? 1400 : 2600) - age) / 300);
+    const x = n.at ? ux(n.at[0] * TILE) : VW / 2, y = n.at ? uy(n.at[1] * TILE) : Y0 + 4 * TS;
+    ctx.save(); ctx.globalAlpha = a;
+    const visible = n.text.slice(0, Math.ceil(n.text.length * Math.min(1, age / 350)));
+    text(visible, x, y, 60, n.grey ? C.pencilText : C.red, -4, n.at ? 'left' : 'center');
+    ctx.restore();
+  }
+}
+function drawPreview(sim) {
+  const d = input.drawing; if (!d) return;
+  const plan = sim.planLine({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, pen: G.level.ink.pens[0] });
+  const r = plan.rect;
+  ctx.save();
+  ctx.setLineDash([10, 9]); ctx.lineWidth = 3;
+  ctx.strokeStyle = plan.ok ? C.ink : C.pencilGrey;
+  ctx.fillStyle = plan.ok ? 'rgba(31,60,158,.18)' : 'rgba(108,108,120,.12)';
+  ctx.fillRect(ux(r.x), uy(r.y), r.w * TS / TILE, r.h * TS / TILE);
+  ctx.strokeRect(ux(r.x), uy(r.y), r.w * TS / TILE, r.h * TS / TILE);
+  ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(ux(d.x2), uy(d.y2), 22, 0, Math.PI * 2); ctx.stroke();
+  const len = (plan.horizontal ? r.w : r.h) / TILE;
+  text(plan.ok ? `${len}` : 'no', ux(d.x2) + 30, uy(d.y2) - 26, 44, plan.ok ? C.ink : C.pencilGrey);
+  ctx.restore();
+}
+function drawHud(sim) {
+  // menu (pause) button
+  const m = buttons().find(b => b.id === 'menu');
+  ctx.save(); ctx.strokeStyle = C.ink; ctx.lineWidth = 5; ctx.fillStyle = C.paper;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(m.x, m.y, m.w, m.h, [34, 14, 30, 16]) : ctx.rect(m.x, m.y, m.w, m.h); ctx.fill(); ctx.stroke();
+  const mx = m.x + m.w / 2;
+  ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(mx - 12, m.y + 20); ctx.lineTo(mx - 11, m.y + 48); ctx.moveTo(mx + 12, m.y + 20); ctx.lineTo(mx + 11, m.y + 48); ctx.stroke();
+  ctx.restore();
+  text(`page ${G.levelIndex + 1} · ${tr(G.level.title)}`, VW / 2, 56, 52, C.ink, 0, 'center');
+  text(`tries: ${G.tries}`, m.x + m.w + 30, 56, 40, C.pencilText, 0, 'left');
+  // ink drops
+  const total = G.level.ink.lines;
+  if (total > 0) {
+    const x0 = X0 + FIELD_PX_W - total * 44;
+    text('ink', x0 - 10, 60, 44, C.ink, 0, 'right');
+    for (let i = 0; i < total; i++) {
+      ctx.save(); ctx.strokeStyle = C.ink; ctx.lineWidth = 4; ctx.fillStyle = C.ink;
+      dropPath(x0 + i * 44 + 18, 22, 30, 44);
+      if (i < sim.ink) ctx.fill(); else ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+function drawButtons(sim) {
+  const active = penActive();
+  for (const b of buttons()) {
+    if (b.id === 'menu') continue;
+    const down = (b.id === 'left' || b.id === 'right' || b.id === 'jump') ? (held(b.id) || input.keys.has(b.id)) : active;
+    ctx.save();
+    if (b.id === 'pen' && G.level.ink.lines === 0) ctx.globalAlpha = 0.35;
+    const r = { left: [80, 30, 74, 34], right: [30, 80, 34, 74], pen: [74, 34, 80, 30], jump: [110, 96, 104, 100] }[b.id];
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(b.x, b.y, b.w, b.h, r) : ctx.rect(b.x, b.y, b.w, b.h);
+    if (b.id === 'jump') { ctx.fillStyle = down ? C.dark : C.ink; ctx.fill(); }
+    else if (b.id === 'pen') { ctx.fillStyle = down ? '#F0CF2E' : C.hi; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 6; ctx.stroke(); }
+    else { ctx.fillStyle = down ? '#DCE6F3' : C.paper; ctx.fill(); ctx.strokeStyle = C.ink; ctx.lineWidth = 6; ctx.stroke(); }
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    ctx.strokeStyle = b.id === 'jump' ? C.paper : C.ink; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (b.id === 'left') { ctx.moveTo(cx + 14, cy - 36); ctx.lineTo(cx - 20, cy); ctx.lineTo(cx + 14, cy + 34); }
+    else if (b.id === 'right') { ctx.moveTo(cx - 14, cy - 36); ctx.lineTo(cx + 20, cy); ctx.lineTo(cx - 14, cy + 34); }
+    else if (b.id === 'jump') { ctx.moveTo(cx - 40, cy + 22); ctx.lineTo(cx, cy - 20); ctx.lineTo(cx + 40, cy + 22); }
+    ctx.stroke();
+    if (b.id === 'pen') {
+      ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4); ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-44, 0); ctx.lineTo(-26, -14); ctx.lineTo(40, -14); ctx.lineTo(40, 14); ctx.lineTo(-26, 14); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(22, -14); ctx.lineTo(22, 14); ctx.stroke();
+      ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offX * dpr, 0);
+      const n = sim.ink;
+      ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(b.x + b.w - 6, b.y + 6, 34, 0, Math.PI * 2); ctx.fill();
+      text(String(n), b.x + b.w - 6, b.y + 22, 50, C.paper, 0, 'center');
+    }
+    ctx.restore();
+  }
+}
+function drawFx(now, dt) {
+  G.fx = G.fx.filter(p => now - p.born < 600);
+  for (const p of G.fx) {
+    p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    ctx.globalAlpha = Math.max(0, 1 - (now - p.born) / 600); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+let lastDraw = 0;
+function draw(now) {
+  const dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now;
+  boil = Math.floor(now / 125);
+  const sim = G.sim;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = C.desk; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offX * dpr, 0);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.clip();
+  const sh = G.shake; G.shake = Math.max(0, G.shake - dt * 60);
+  ctx.save(); if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+  drawPaper();
+  drawDecor();
+  ctx.save(); ctx.beginPath(); ctx.rect(X0 - 8, Y0 - 3 * TS, COLS * TS + 16, FIELD_PX_H + 3 * TS); ctx.clip();
+  for (const o of sim.objs) if (o.role !== 'hazard' && o.role !== 'line') drawObject(o, sim, now);
+  for (const o of sim.objs) if (o.role === 'line') drawObject(o, sim, now);
+  for (const o of sim.objs) if (o.role === 'hazard') drawObject(o, sim, now);
+  if (sim.outcome !== 'dead') drawBlot(sim, now); else drawSplat(now);
+  drawTools(sim, now);
+  drawPreview(sim);
+  ctx.restore();
+  drawFx(now, dt);
+  drawNotes(now);
+  ctx.restore();
+  drawHud(sim);
+  drawButtons(sim);
+  if (penActive() || input.drawing) text(input.drawing ? 'drag, then let go' : 'drag on the page to draw', VW / 2, Y0 + 1.4 * TS, 44, C.pencilText, 0, 'center');
+  if (portrait) {
+    ctx.fillStyle = 'rgba(251,250,245,.96)'; ctx.fillRect(0, 0, VW, VH);
+    text('turn your phone sideways', VW / 2, VH / 2 - 20, 90, C.ink, 0, 'center');
+    text('tap for full screen', VW / 2, VH / 2 + 70, 56, C.pencilText, 0, 'center');
+  }
+  ctx.restore();
+}
+
+function resize() {
+  dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.round(cw * dpr)); canvas.height = Math.max(1, Math.round(ch * dpr));
+  portrait = ch > cw;
+  offX = 0;
+  if (cw / ch >= 1920 / 1080) { VH = 1080; scale = ch / VH; VW = cw / scale; }   // phones: extra width goes to the sides
+  else { VW = 1920; scale = cw / VW; VH = ch / scale; }                          // tablets: extra height goes to the bottom
+  X0 = Math.round((VW - FIELD_PX_W) / 2);
+}
+/** Full screen and a landscape lock where the browser allows it (Android Chrome). */
+function goFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement) return;
+  Promise.resolve(req.call(el)).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+}
+
+/* ---------- menu, end card ---------- */
+const menuEl = document.getElementById('menu'), cardEl = document.getElementById('card');
+function openMenu() { renderLevels(); menuEl.hidden = false; input.ptr.clear(); input.keys.clear(); input.drawing = null; }
+function closeMenu() { menuEl.hidden = true; lastT = performance.now(); acc = 0; }
+document.getElementById('close').onclick = closeMenu;
+document.getElementById('restart').onclick = () => { closeMenu(); restart(); };
+function renderLevels() {
+  const el = document.getElementById('levels'); el.innerHTML = '';
+  LEVEL_DEFS.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.className = 'b' + (done.has(d.id) ? ' done' : '') + (i === G.levelIndex ? ' on' : '');
+    b.textContent = `${i + 1} · ${tr(d.title)}`;
+    b.onclick = () => { loadLevel(i); closeMenu(); };
+    el.appendChild(b);
+  });
+}
+function showCard() {
+  if (!G.sim || G.sim.outcome !== 'won') return;
+  const secs = (performance.now() - G.startTime) / 1000;
+  document.getElementById('cardText').textContent = `tries: ${G.tries + 1} · time: ${secs.toFixed(1)} s · ink used: ${G.level.ink.lines - G.sim.ink}/${G.level.ink.lines}`;
+  document.getElementById('cardNext').hidden = G.levelIndex >= LEVEL_DEFS.length - 1;
+  cardEl.hidden = false;
+}
+function hideCard() { cardEl.hidden = true; }
+document.getElementById('cardAgain').onclick = () => { restart(); };
+document.getElementById('cardNext').onclick = () => { loadLevel(G.levelIndex + 1); };
+
+function renderTuning() {
+  const el = document.getElementById('tune'); el.innerHTML = '';
+  for (const [key, label, min, max, step, unit] of TUNING_INFO) {
+    const l = document.createElement('label'); l.textContent = label;
+    const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = tuningRaw[key];
+    const o = document.createElement('output'); o.textContent = `${tuningRaw[key]} ${unit}`;
+    if (tuningRaw[key] !== DEFAULT_TUNING[key]) o.style.color = C.ink, o.style.fontWeight = 'bold';
+    r.oninput = () => { tuningRaw[key] = parseFloat(r.value); o.textContent = `${tuningRaw[key]} ${unit}`; applyTuning(); };
+    el.append(l, r, o);
+  }
+}
+function applyTuning() {
+  tuning = compileTuning(tuningRaw);
+  store.set('otm_tuning', tuningRaw);
+  if (G.sim) G.sim.k = tuning;
+  const full = measureJump(true), tap = measureJump(false);
+  document.getElementById('jumpInfo').textContent =
+    `full jump: ${full.height.toFixed(2)} tiles high, ${full.dist.toFixed(2)} tiles far, ${full.air} steps in the air · tap jump: ${tap.height.toFixed(2)} high, ${tap.dist.toFixed(2)} far`;
+}
+/** Jump height and running jump distance with the current tuning, measured on a flat test floor. */
+function measureJump(hold) {
+  const inner = n => '#' + n.padEnd(COLS - 2, '.') + '#';
+  const map = []; for (let y = 0; y < ROWS; y++) map.push(y === ROWS - 4 ? inner('S') : y > ROWS - 4 ? '#'.repeat(COLS) : inner(''));
+  const lvl = parseLevel({ id: 'jumpTest', map, objects: {}, traps: [], tests: { solution: 'W1', naive: 'W1', naiveDiesBy: 'x' } });
+  const sim = new Sim(lvl, tuning, 1);
+  for (let n = 0; n < 30; n++) sim.step1({ right: true });
+  const x0 = sim.p.x, y0 = sim.p.y; let minY = y0, air = 0;
+  for (let n = 0; n < 240; n++) {
+    sim.step1({ right: true, jump: hold ? n < 40 : n < 6 });
+    minY = Math.min(minY, sim.p.y);
+    if (!sim.p.grounded) air++; else if (air) break;
+  }
+  return { height: (y0 - minY) / TILE, dist: (sim.p.x - x0) / TILE, air };
+}
+document.getElementById('tuneReset').onclick = () => { tuningRaw = Object.assign({}, DEFAULT_TUNING); applyTuning(); renderTuning(); };
+document.getElementById('tuneCopy').onclick = async () => {
+  const lines = TUNING_INFO.map(([k, label, , , , unit]) => `| ${label} | ${DEFAULT_TUNING[k]} ${unit} | ${tuningRaw[k]} ${unit} |`).join('\n');
+  const msg = document.getElementById('tuneMsg');
+  try { await navigator.clipboard.writeText(lines); msg.textContent = 'copied'; } catch (e) { console.log(lines); msg.textContent = 'printed to the console'; }
+};
+function runAllTests() {
+  const rows = []; let pass = 0, total = 0;
+  for (const d of LEVEL_DEFS) {
+    for (const r of runLevelTests(d, tuning)) { rows.push({ level: d.id, ...r }); total++; if (r.ok) pass++; }
+  }
+  const el = document.getElementById('testResults');
+  el.innerHTML = '<table class="res"><tr><th>page</th><th>test</th><th></th></tr>' +
+    rows.map(r => `<tr><td>${r.level}</td><td>${r.name}</td><td class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'} ${r.msg}</td></tr>`).join('') + '</table>';
+  document.getElementById('testSummary').textContent = `${pass}/${total} passed`;
+  return { pass, total, rows };
+}
+document.getElementById('runTests').onclick = runAllTests;
+let lastReport = [];
+function runReport() {
+  lastReport = LEVEL_DEFS.map(d => levelReport(d, tuning));
+  const f = v => v === null || v === undefined ? '-' : typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(2)) : v;
+  document.getElementById('reportResults').innerHTML = '<table class="res"><tr><th>page</th><th>solved in</th><th>traps</th><th>ink</th><th>naive dies</th><th>window</th><th>at</th></tr>' +
+    lastReport.map((r, i) => r.error ? `<tr><td>${i + 1}</td><td colspan="6" class="bad">${r.error}</td></tr>` :
+      `<tr><td>${i + 1} · ${tr(r.title)}</td><td>${f(r.solutionSeconds)} s</td><td>${r.traps}</td><td>${r.linesUsed}/${r.ink}</td><td>${f(r.naiveDiesAt)} s (${r.naiveDiesBy})</td>` +
+      `<td>${f(r.tightestSteps)} steps (${r.tightestSteps ? Math.round(r.tightestSteps * 1000 / HZ) : '-'} ms)</td><td class="small">${r.tightestAt}</td></tr>`).join('') + '</table>';
+  return lastReport;
+}
+document.getElementById('runReport').onclick = runReport;
+document.getElementById('copyReport').onclick = async () => {
+  if (!lastReport.length) runReport();
+  const md = '| page | solved in | traps | ink used | naive dies | tightest window |\n|---|---|---|---|---|---|\n' +
+    lastReport.map((r, i) => `| ${i + 1} ${tr(r.title)} | ${r.solutionSeconds?.toFixed(2)} s | ${r.traps} | ${r.linesUsed}/${r.ink} | ${r.naiveDiesAt?.toFixed(2)} s (${r.naiveDiesBy}) | ${r.tightestSteps} steps |`).join('\n');
+  const msg = document.getElementById('reportMsg');
+  try { await navigator.clipboard.writeText(md); msg.textContent = 'copied'; } catch (e) { console.log(md); msg.textContent = 'printed to the console'; }
+};
+
+// test hook: drive the simulation without rendering (used by the bot tests and by Claude)
+window.__otm = { TILE, HZ, DEFAULT_TUNING, LEVEL_DEFS, compileTuning, parseLevel, Sim, parseScript, runScript, runLevelTests, runAllTests,
+  timingWindows, levelReport, runReport,
+  get tuning() { return tuning; }, G,
+  /** Freezes the game at the given step of a script on the current page, for screenshots. */
+  pose(script, step, attempt = 1) {
+    const sc = parseScript(script); G.frozen = true; G.attempt = attempt; startAttempt();
+    const h = { R: false, L: false, J: false }; let tap = -1, i = 0;
+    for (let n = 0; n < step && !G.sim.outcome; n++) {
+      const inp = { draw: null };
+      while (i < sc.ops.length && sc.ops[i].at <= n) { const o = sc.ops[i++]; if (o.op === 'tapJ') tap = n + 6; else if (o.op === 'D') inp.draw = o.draw; else if (o.op !== 'X') h[o.op] = o.down; }
+      inp.left = h.L; inp.right = h.R; inp.jump = h.J || n < tap;
+      G.sim.step1(inp); readEvents(performance.now());
+    }
+    return { step: G.sim.step, outcome: G.sim.outcome };
+  },
+  unfreeze() { G.frozen = false; }, load: loadLevel, input };
+window.addEventListener('hashchange', () => { const m = /^#(?:p|page)(\d{1,2})$/.exec(location.hash); if (m) loadLevel(parseInt(m[1], 10) - 1); });
+
+function start() {
+  resize();
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas); else window.addEventListener('resize', resize);
+  const m = /^#(?:p|page)(\d{1,2})$/.exec(location.hash || '');
+  loadLevel(m ? parseInt(m[1], 10) - 1 : store.get('otm_level', 0));
+  renderTuning(); applyTuning();
+  if (location.hash === '#test') { openMenu(); runAllTests(); }
+  requestAnimationFrame(t => { lastT = t; lastDraw = t; requestAnimationFrame(frame); });
+}
+start();
+})();
+</script>
+</body>
+</html>
