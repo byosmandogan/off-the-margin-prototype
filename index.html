@@ -700,7 +700,7 @@ function hashStr(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h
 class Sim {
   constructor(level, tuning, attempt = 1) {
     this.L = level; this.k = tuning; this.attempt = attempt; this.step = 0;
-    this.objs = level.objects.map(o => Object.assign({}, o, { baseSolid: o.role !== 'hazard' && o.role !== 'goal' && o.role !== 'decor' }));
+    this.objs = level.objects.map(o => Object.assign({}, o, { baseSolid: o.role !== 'hazard' && o.role !== 'goal' && o.role !== 'decor', oneWay: o.role === 'platform' }));
     this.objs.forEach(o => { o.solid = o.baseSolid; });
     const st = level.start || { x: 2500, y: 23000 };
     this.p = { x: st.x - BLOT_W / 2, y: st.y - BLOT_H, w: BLOT_W, h: BLOT_H, vx: 0, vy: 0, grounded: false, ground: null,
@@ -1079,15 +1079,17 @@ function runScript(level, tuning, src, attempt = 1) {
   const sim = new Sim(level, tuning, attempt);
   const held = { R: false, L: false, J: false };
   let tapUntil = -1, i = 0;
+  const draws = []; // several D(...) at the same moment are drawn one per step, in order
   for (let n = 0; n < sc.end && !sim.outcome; n++) {
     const input = { left: false, right: false, jump: false, special: false, draw: null };
     while (i < sc.ops.length && sc.ops[i].at <= n) {
       const o = sc.ops[i++];
       if (o.op === 'tapJ') tapUntil = n + 6;
       else if (o.op === 'X') input.special = true;
-      else if (o.op === 'D') input.draw = o.draw;
+      else if (o.op === 'D') draws.push(o.draw);
       else held[o.op] = o.down;
     }
+    input.draw = draws.length ? draws.shift() : null;
     input.left = held.L; input.right = held.R; input.jump = held.J || n < tapUntil;
     sim.step1(input);
   }
@@ -1862,10 +1864,11 @@ window.__otm = { TILE, HZ, DEFAULT_TUNING, LEVEL_DEFS, compileTuning, parseLevel
   /** Freezes the game at the given step of a script on the current page, for screenshots. */
   pose(script, step, attempt = 1) {
     const sc = parseScript(script); G.frozen = true; G.attempt = attempt; startAttempt();
-    const h = { R: false, L: false, J: false }; let tap = -1, i = 0;
+    const h = { R: false, L: false, J: false }; let tap = -1, i = 0; const dq = [];
     for (let n = 0; n < step && !G.sim.outcome; n++) {
       const inp = { draw: null };
-      while (i < sc.ops.length && sc.ops[i].at <= n) { const o = sc.ops[i++]; if (o.op === 'tapJ') tap = n + 6; else if (o.op === 'D') inp.draw = o.draw; else if (o.op !== 'X') h[o.op] = o.down; }
+      while (i < sc.ops.length && sc.ops[i].at <= n) { const o = sc.ops[i++]; if (o.op === 'tapJ') tap = n + 6; else if (o.op === 'D') dq.push(o.draw); else if (o.op !== 'X') h[o.op] = o.down; }
+      inp.draw = dq.length ? dq.shift() : null;
       inp.left = h.L; inp.right = h.R; inp.jump = h.J || n < tap;
       G.sim.step1(inp); readEvents(performance.now());
     }
