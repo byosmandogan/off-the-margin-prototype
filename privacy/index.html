@@ -5,30 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Off the Margin Gizlilik Politikası</title>
 <style>
-  :root { --bg: #f5f3ff; --fg: #2f2a4a; --muted: #5e587e; --accent: #4f6cf7; --card: #ffffff; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #17142b; --fg: #ece9ff; --muted: #b3acd8; --accent: #8ea0ff; --card: #221e3d; } }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 4px; }
-  h2 { font-size: 1.25rem; margin: 40px 0 8px; }
-  h3 { font-size: 1.05rem; margin: 24px 0 4px; }
-  p, li { color: var(--fg); }
-  .muted { color: var(--muted); }
-  nav a { color: var(--accent); margin-right: 16px; }
-  section { background: var(--card); border-radius: 16px; padding: 8px 24px 24px; margin-top: 24px; }
-  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-  td, th { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid rgba(127,127,160,.25); }
-  a { color: var(--accent); }
+  /* a school notebook: ruled paper, spiral holes, ballpoint and highlighter (docs/GORSEL-VE-SES.md); every line of text sits on a rule */
+  @font-face { font-family: "Patrick Hand"; src: url("../fonts/PatrickHand-Regular.ttf") format("truetype"); font-display: swap; }
+  :root { color-scheme: light; --paper: #fbfaf5; --rule: #cfddf0; --margin: #e7a0a0; --hole: #e4dfd2; --ink: #1f3c9e; --dark: #0e1a44; --pencil: #4a4a55; --marker: #ffe45c; --row: 32px; --left: 78px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #d8cdb8; color: var(--dark); font: 20px/var(--row) "Patrick Hand", "Segoe Print", "Comic Sans MS", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 14px 64px; }
+  header, section { position: relative; background-color: var(--paper); border-radius: 6px 16px 14px 6px; box-shadow: 0 2px 0 #c3b698, 0 10px 24px rgba(60, 45, 20, .25); padding: var(--row) 28px var(--row) var(--left);
+    background-image: radial-gradient(circle at 22px 32px, #b9ad94 0 8px, var(--hole) 8.5px 10px, transparent 10.5px), linear-gradient(90deg, transparent 58px, var(--margin) 58px 60px, transparent 60px), linear-gradient(transparent 31px, var(--rule) 31px);
+    background-size: 44px 64px, 100% 100%, 100% var(--row); background-repeat: repeat-y, no-repeat, repeat; }
+  section { margin-top: 28px; scroll-margin-top: 12px; }
+  header { padding-right: 130px; }
+  .blot { position: absolute; right: 22px; top: 26px; width: 92px; height: auto; }
+  h1 { font-size: 34px; line-height: var(--row); font-weight: 400; color: var(--ink); margin: 0; }
+  h1 span { background: linear-gradient(transparent 42%, var(--marker) 42% 88%, transparent 88%); padding: 0 6px; margin-left: -6px; }
+  h2 { font-size: 30px; line-height: var(--row); font-weight: 400; color: var(--ink); margin: 0 0 var(--row); }
+  h2 span { background: linear-gradient(transparent 46%, var(--marker) 46% 90%, transparent 90%); padding: 0 6px; margin-left: -6px; }
+  h3 { font-size: 24px; line-height: var(--row); font-weight: 400; color: var(--ink); margin: var(--row) 0 0; }
+  p { margin: 0 0 var(--row); }
+  h3 + p:last-child { margin-bottom: 0; }
+  strong { font-weight: 400; color: var(--ink); background: linear-gradient(transparent 80%, rgba(31, 60, 158, .35) 80% 87%, transparent 87%); }
+  .muted { color: var(--pencil); margin: 0; }
+  a { color: var(--ink); overflow-wrap: anywhere; }
+  nav { margin-top: var(--row); min-height: var(--row); }
+  nav a { display: inline-block; line-height: 28px; padding: 0 18px; margin: 0 12px 0 0; background: var(--paper); color: var(--ink); text-decoration: none; border: 2px solid var(--ink); border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px; }
+  nav a:first-child, nav a:hover, nav a:focus-visible { background: var(--marker); }
+  .wrap { overflow-x: auto; margin-bottom: var(--row); }
+  table { border-collapse: collapse; width: 100%; min-width: 430px; }
+  td, th { text-align: left; vertical-align: top; padding: 0 12px 0 0; font-weight: 400; }
+  th { color: var(--ink); font-size: 22px; }
+  tr + tr td { box-shadow: 0 -1.5px 0 rgba(31, 60, 158, .55); }
+  @media (max-width: 560px) { :root { --left: 56px; } body { font-size: 19px; } h1 { font-size: 28px; } h2 { font-size: 26px; } header, section { padding-right: 16px; background-image: radial-gradient(circle at 16px 32px, #b9ad94 0 6px, var(--hole) 6.5px 8px, transparent 8.5px), linear-gradient(90deg, transparent 42px, var(--margin) 42px 44px, transparent 44px), linear-gradient(transparent 31px, var(--rule) 31px); background-size: 32px 64px, 100% 100%, 100% var(--row); } header { padding-right: 92px; } .blot { width: 66px; right: 14px; } table { min-width: 0; font-size: 18px; } th { font-size: 19px; } td, th { width: 50%; overflow-wrap: anywhere; } }
+  /* the boiling line of the game: three drawings, eight a second */
+  @media (prefers-reduced-motion: no-preference) { .blot g { animation: boil .375s steps(1) infinite; transform-origin: 50% 60%; } @keyframes boil { 0% { transform: rotate(-.8deg); } 33% { transform: rotate(.7deg) scale(1.008, .994); } 66% { transform: rotate(-.1deg) scale(.994, 1.008); } } }
 </style>
 </head>
 <body>
 <main>
-<h1>Off the Margin — Gizlilik Politikası</h1>
+<header>
+<svg class="blot" viewBox="0 0 100 128" aria-hidden="true"><g><path d="M50 5C44 25 13 50 12 81c-1 25 17 41 39 41s39-17 37-42C86 50 57 27 50 5Z" fill="#1f3c9e" stroke="#0e1a44" stroke-width="4" stroke-linejoin="round"/><path d="M25 82c-1-12 5-21 11-28" fill="none" stroke="#7ea0e0" stroke-width="5" stroke-linecap="round"/><ellipse cx="38" cy="80" rx="13" ry="15" fill="#fff" stroke="#0e1a44" stroke-width="3"/><ellipse cx="66" cy="80" rx="13" ry="15" fill="#fff" stroke="#0e1a44" stroke-width="3"/><circle cx="41" cy="83" r="6" fill="#0e1a44"/><circle cx="69" cy="83" r="6" fill="#0e1a44"/><path d="M44 104c5 5 12 5 17 0" fill="none" stroke="#0e1a44" stroke-width="4" stroke-linecap="round"/></g></svg>
+<h1><span>Off the Margin — Gizlilik Politikası</span></h1>
 <p class="muted">Yürürlük tarihi / Effective date: 23 Aralık 2026 / 23 December 2026</p>
 <nav><a href="#tr">Türkçe</a><a href="#en">English</a></nav>
+</header>
 
 <section id="tr">
-<h2>Gizlilik Politikası ve KVKK Aydınlatma Metni</h2>
+<h2><span>Gizlilik Politikası ve KVKK Aydınlatma Metni</span></h2>
 <p>Bu metin, Off the Margin mobil oyununu ("Oyun") oynarken hangi kişisel verilerinin işlendiğini, neden işlendiğini, kimlerle paylaşıldığını ve bu verilerle ilgili haklarını anlatır. 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") ve Avrupa Birliği Genel Veri Koruma Tüzüğü ("GDPR") kapsamında aydınlatma metni olarak da hazırlanmıştır.</p>
 
 <h3>1. Veri sorumlusu</h3>
@@ -44,14 +66,14 @@
 <p><strong>İşlemediklerimiz.</strong> Konum, rehber, fotoğraf, kamera veya mikrofon verisine erişmiyoruz. Yukarıdaki oyun istatistikleri dışında analitik ya da çökme raporu aracı kullanmıyoruz. Kişisel verilerini satmıyoruz.</p>
 
 <h3>3. Amaçlar ve hukuki sebepler</h3>
-<table>
+<div class="wrap"><table>
 <tr><th>Amaç</th><th>Hukuki sebep (KVKK md. 5 / GDPR md. 6)</th></tr>
 <tr><td>Oyunu çalıştırmak, ilerlemeni cihazında tutmak</td><td>Sözleşmenin ifası</td></tr>
 <tr><td>Uygulama içi satın almaları yürütmek ve satın alma sorunlarını saptamak</td><td>Sözleşmenin ifası; meşru menfaat</td></tr>
 <tr><td>Oyunun nasıl oynandığını ölçüp zor ya da hatalı sayfaları düzeltmek (oyun istatistikleri)</td><td>Meşru menfaat; Ayarlar'dan kapatılabilir</td></tr>
 <tr><td>Oyunu ücretsiz sunabilmek için reklam göstermek ve ölçmek</td><td>Meşru menfaat</td></tr>
 <tr><td>Kişiselleştirilmiş reklam göstermek</td><td>İzin formunun gösterildiği bölgelerde açık rıza; diğer bölgelerde meşru menfaat</td></tr>
-</table>
+</table></div>
 
 <h3>4. Verilerin paylaşıldığı taraflar ve yurt dışına aktarım</h3>
 <p>Reklamlar için Google (AdMob), oyun istatistikleri için Google (Firebase Analytics), satın almalar için Unity Technologies (Unity IAP). Bu şirketlerin altyapısı Türkiye dışında bulunduğundan, bu sırada işlenen veriler yurt dışına aktarılır. Aktarım, KVKK'nın 9. maddesinde öngörülen güvencelere ve bu şirketlerin standart sözleşme hükümlerine dayanır. Yasal olarak zorunlu olduğunda yetkili kamu kurumları.</p>
@@ -69,8 +91,8 @@
 <p>Bu politikayı güncellersek yeni sürümü bu sayfada yayınlarız.</p>
 </section>
 
-<section id="en">
-<h2>Privacy Policy</h2>
+<section id="en" lang="en">
+<h2><span>Privacy Policy</span></h2>
 <p>This policy explains which personal data is processed when you play the Off the Margin mobile game ("the Game"), why, who it is shared with, and the rights you have. It is written to meet the EU General Data Protection Regulation ("GDPR") and Turkey's Personal Data Protection Law No. 6698 ("KVKK").</p>
 
 <h3>1. Controller</h3>
@@ -86,14 +108,14 @@
 <p><strong>What we do not process.</strong> We do not access your location, contacts, photos, camera or microphone. Apart from the play statistics above, we use no analytics or crash reporting tools. We do not sell your personal data.</p>
 
 <h3>3. Purposes and legal bases</h3>
-<table>
+<div class="wrap"><table>
 <tr><th>Purpose</th><th>Legal basis (GDPR Art. 6 / KVKK Art. 5)</th></tr>
 <tr><td>Running the Game and keeping your progress on your device</td><td>Performance of a contract</td></tr>
 <tr><td>Processing in-app purchases and finding purchase problems</td><td>Performance of a contract; legitimate interests</td></tr>
 <tr><td>Measuring how the Game is played to fix hard or broken pages (play statistics)</td><td>Legitimate interests; can be turned off in Settings</td></tr>
 <tr><td>Showing and measuring ads so the Game can be free</td><td>Legitimate interests</td></tr>
 <tr><td>Showing personalised ads</td><td>Consent where the consent form is shown; legitimate interests elsewhere</td></tr>
-</table>
+</table></div>
 
 <h3>4. Who we share data with, and international transfers</h3>
 <p>Google (AdMob) for ads, Google (Firebase Analytics) for play statistics and Unity Technologies (Unity IAP) for purchases. These companies operate infrastructure outside Turkey, so this data is transferred abroad; transfers rely on the safeguards of KVKK Article 9 and their standard contractual clauses. Public authorities where the law requires it.</p>
